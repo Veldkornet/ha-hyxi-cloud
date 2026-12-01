@@ -62,7 +62,7 @@ jobs:
         # included, and pin homeassistant exactly. When no beta is out this
         # resolves to the latest stable release, so the run is still valid.
         run: |
-          uv pip install --upgrade --prerelease=allow pytest-homeassistant
+          uv pip install --upgrade --prerelease=allow --only-binary :all: pytest-homeassistant
           uv pip list | grep -iE '^(homeassistant|pytest-homeassistant) '
 
       # The hand-mocked unit tests stub `homeassistant`, so they prove nothing
