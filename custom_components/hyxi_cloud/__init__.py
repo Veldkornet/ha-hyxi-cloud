@@ -18,7 +18,7 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.dispatcher import async_dispatcher_send
-from homeassistant.helpers.typing import ConfigType
+from homeassistant.helpers.typing import UNDEFINED, ConfigType
 from homeassistant.helpers.update_coordinator import UpdateFailed
 from hyxi_cloud_api import HyxiApiClient
 from hyxi_cloud_api import __version__ as API_VERSION
@@ -611,7 +611,7 @@ def _async_setup_energy_manager(
         name="Energy Manager",
         manufacturer=MANUFACTURER,
         model="Energy Manager",
-        via_device_id=inverter.id if inverter is not None else dr.UNDEFINED,
+        via_device_id=inverter.id if inverter is not None else UNDEFINED,
     )
 
 
