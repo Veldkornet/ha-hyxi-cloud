@@ -9,7 +9,9 @@ on:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  # Queue rather than cancel: a cancelled run would skip its failure report,
+  # and runs one at a time can't both open a tracking issue.
+  cancel-in-progress: false
 
 jobs:
   test:
