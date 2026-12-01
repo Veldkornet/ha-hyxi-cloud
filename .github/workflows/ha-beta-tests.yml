@@ -1,0 +1,102 @@
+name: "HomeAssistant Beta Tests"
+permissions:
+  contents: read
+
+on:
+  schedule:
+    - cron: '30 1 * * *' # Nightly, after the hassfest preview
+  workflow_dispatch: # Allows you to run it manually
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  # Queue rather than cancel: a cancelled run would skip its failure report,
+  # and runs one at a time can't both open a tracking issue.
+  cancel-in-progress: false
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write # To file/track an issue if the HA pre-release breaks us
+    env:
+      # Same as tests.yml: don't build our own backend on install.
+      UV_NO_INSTALL_PROJECT: "1"
+      # The upgrade below deliberately leaves uv.lock behind, so `uv run`
+      # must not re-sync the environment back to the locked versions.
+      UV_NO_SYNC: "1"
+
+    steps:
+      - name: Harden the runner
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: block
+          allowed-endpoints: >
+            api.github.com:443
+            files.pythonhosted.org:443
+            fulcio.sigstore.dev:443
+            ghcr.io:443
+            github.com:443
+            objects.githubusercontent.com:443
+            open.hyxicloud.com:443
+            pypi.org:443
+            raw.githubusercontent.com:443
+            rekor.sigstore.dev:443
+            releases.astral.sh:443
+            tuf-repo-cdn.sigstore.dev:443
+            github-releases.s3.amazonaws.com:443
+            release-assets.githubusercontent.com:443
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          python-version: '3.14'
+          enable-cache: true
+          cache-python: true
+
+      - name: Install locked dependencies
+        run: uv sync --locked --extra test
+
+      - name: Upgrade to the newest Home Assistant pre-release
+        # pytest-homeassistant versions track Home Assistant's own, betas
+        # included, and pin homeassistant exactly. When no beta is out this
+        # resolves to the latest stable release, so the run is still valid.
+        run: |
+          uv pip install --upgrade --prerelease=allow --only-binary :all: pytest-homeassistant
+          uv pip list | grep -iE '^(homeassistant|pytest-homeassistant) '
+
+      # The hand-mocked unit tests stub `homeassistant`, so they prove nothing
+      # about a newer Home Assistant (and clash with its pytest plugin); only
+      # the real-`hass` integration suite and the type check run here.
+      - name: Run Integration Tests
+        run: HYXI_INTEGRATION_TEST="1" uv run pytest tests/integration -v -p no:warnings
+
+      - name: Run mypy
+        run: uv run mypy --config-file mypy.ini
+
+      - name: 🚨 File tracking issue on failure
+        if: failure()
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |
+            const label = "ha-beta-failure";
+            const { data: existing } = await github.rest.issues.listForRepo({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              state: "open",
+              labels: label,
+            });
+            if (existing.length > 0) {
+              console.log(`Open tracking issue already exists: #${existing[0].number}`);
+              return;
+            }
+            const runUrl = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
+            await github.rest.issues.create({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              title: "⚠️ HA Beta: the test suites are failing against the newest Home Assistant pre-release",
+              labels: [label],
+              body: `The nightly HA Beta Tests workflow failed against the newest Home Assistant pre-release, which usually means an upcoming HA release will break this integration.\n\nSee the [failed run](${runUrl}) for details. This issue will stay open until closed manually — please close it once resolved.`,
+            });
