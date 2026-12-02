@@ -49,6 +49,7 @@ def mock_ha_environment():
 
     mock_ce.ConfigFlow = RealConfigFlow  # type: ignore[attr-defined]
     mock_ce.OptionsFlow = RealOptionsFlow  # type: ignore[attr-defined]
+    mock_ce.OptionsFlowWithReload = RealOptionsFlow  # type: ignore[attr-defined]
     mock_ce.ConfigEntry = MagicMock()  # type: ignore[attr-defined]
     mock_ce.exceptions = MagicMock()  # type: ignore[attr-defined]
     mock_ce.SOURCE_RECONFIGURE = "reconfigure"  # type: ignore[attr-defined]

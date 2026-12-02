@@ -109,7 +109,6 @@ LocalUpdateFailed = UpdateFailed
 
 async_setup_entry = hc_init.async_setup_entry
 async_unload_entry = hc_init.async_unload_entry
-async_reload_entry = hc_init.async_reload_entry
 
 # Inject back into the module if they were mocked by mistake during the import process
 
@@ -180,7 +179,6 @@ def mock_entry():
     }
     entry.options = {}  # Empty options — no EM enabled
     entry.entry_id = "test_id"
-    entry.add_update_listener = MagicMock()
     entry.async_on_unload = MagicMock()
     return entry
 
@@ -209,7 +207,6 @@ async def test_async_setup_entry_success(mock_hass, mock_entry):
         patch("custom_components.hyxi_cloud.HyxiApiClient"),
         patch("custom_components.hyxi_cloud.dr.async_get") as mock_dr_get,
         patch("custom_components.hyxi_cloud.migrations.er.async_get"),
-        patch("custom_components.hyxi_cloud.async_reload_entry"),
     ):
         mock_coordinator = mock_coordinator_class.return_value
         mock_coordinator.async_preload_cache = AsyncMock()
@@ -265,11 +262,8 @@ async def test_async_setup_entry_success(mock_hass, mock_entry):
             mock_entry, PLATFORMS
         )
 
-        # Check listener added
-        mock_entry.add_update_listener.assert_called_once()
-        mock_entry.async_on_unload.assert_any_call(
-            mock_entry.add_update_listener.return_value
-        )
+        # Options changes reload through the options flow, not a listener
+        mock_entry.add_update_listener.assert_not_called()
 
 
 @pytest.mark.asyncio
@@ -293,7 +287,6 @@ async def test_async_setup_entry_uses_shared_session_not_owned(mock_hass, mock_e
         patch("custom_components.hyxi_cloud.HyxiApiClient") as mock_client_cls,
         patch("custom_components.hyxi_cloud.dr.async_get") as mock_dr_get,
         patch("custom_components.hyxi_cloud.migrations.er.async_get"),
-        patch("custom_components.hyxi_cloud.async_reload_entry"),
     ):
         mock_coordinator = mock_coordinator_class.return_value
         mock_coordinator.async_preload_cache = AsyncMock()
@@ -333,7 +326,6 @@ async def test_async_setup_entry_parent_link(mock_hass, mock_entry):
         patch("custom_components.hyxi_cloud.HyxiApiClient"),
         patch("custom_components.hyxi_cloud.dr.async_get") as mock_dr_get,
         patch("custom_components.hyxi_cloud.migrations.er.async_get"),
-        patch("custom_components.hyxi_cloud.async_reload_entry"),
     ):
         mock_coordinator = mock_coordinator_class.return_value
         mock_coordinator.async_preload_cache = AsyncMock()
@@ -371,11 +363,8 @@ async def test_async_setup_entry_parent_link(mock_hass, mock_entry):
             mock_entry, PLATFORMS
         )
 
-        # Check listener added
-        mock_entry.add_update_listener.assert_called_once()
-        mock_entry.async_on_unload.assert_any_call(
-            mock_entry.add_update_listener.return_value
-        )
+        # Options changes reload through the options flow, not a listener
+        mock_entry.add_update_listener.assert_not_called()
 
 
 @pytest.mark.asyncio
@@ -781,23 +770,6 @@ async def test_async_unload_entry_failure(mock_hass, mock_entry):
 
 
 @pytest.mark.asyncio
-async def test_async_reload_entry(mock_hass, mock_entry):
-    """Test reload config entry when its options changed."""
-    mock_entry.options = {"opt": "new"}
-    mock_entry.runtime_data.options = {"opt": "old"}
-
-    with patch("custom_components.hyxi_cloud._LOGGER.debug") as mock_logger:
-        await async_reload_entry(mock_hass, mock_entry)
-
-        mock_logger.assert_called_with(
-            "HYXI: Options updated, reloading integration to apply new settings"
-        )
-        mock_hass.config_entries.async_reload.assert_called_once_with(
-            mock_entry.entry_id
-        )
-
-
-@pytest.mark.asyncio
 async def test_async_setup_entry_battery_first_class_device(mock_hass, mock_entry):
     """Test that bat_sn already in coordinator.data is linked, not re-stubbed.
 
@@ -814,7 +786,6 @@ async def test_async_setup_entry_battery_first_class_device(mock_hass, mock_entr
         patch("custom_components.hyxi_cloud.HyxiApiClient"),
         patch("custom_components.hyxi_cloud.dr.async_get") as mock_dr_get,
         patch("custom_components.hyxi_cloud.migrations.er.async_get"),
-        patch("custom_components.hyxi_cloud.async_reload_entry"),
     ):
         mock_coordinator = mock_coordinator_class.return_value
         mock_coordinator.async_preload_cache = AsyncMock()
@@ -895,7 +866,6 @@ async def test_async_setup_entry_self_sn_skips_link(
         patch("custom_components.hyxi_cloud.HyxiApiClient"),
         patch("custom_components.hyxi_cloud.dr.async_get") as mock_dr_get,
         patch("custom_components.hyxi_cloud.migrations.er.async_get"),
-        patch("custom_components.hyxi_cloud.async_reload_entry"),
     ):
         mock_coordinator = mock_coordinator_class.return_value
         mock_coordinator.async_preload_cache = AsyncMock()
@@ -1286,25 +1256,6 @@ async def test_remove_alarm_entities_for_modbus_is_noop_for_cloud(
         _remove_alarm_entities_for_modbus(mock_hass, mock_entry, {"123": {}})
 
         mock_er_get.assert_not_called()
-
-
-@pytest.mark.asyncio
-async def test_async_reload_entry_options_not_changed():
-    """Verify async_reload_entry returns early when options haven't changed."""
-    mock_hass = MagicMock()
-    mock_entry = MagicMock()
-    mock_entry.entry_id = "entry_id"
-    mock_entry.options = {"opt": "val"}
-
-    # We populate the coordinator options to match entry options
-    mock_entry.runtime_data.options = {"opt": "val"}
-
-    with patch("custom_components.hyxi_cloud._LOGGER.debug") as mock_log:
-        await async_reload_entry(mock_hass, mock_entry)
-        mock_log.assert_any_call(
-            "HYXI: Config entry data updated, skipping reload as options did not change"
-        )
-        mock_hass.config_entries.async_reload.assert_not_called()
 
 
 @pytest.mark.asyncio

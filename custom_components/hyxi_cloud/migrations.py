@@ -20,6 +20,7 @@ from .const import (
     MODBUS_UNIQUE_ID_PREFIX,
     ONLY_WHEN_REPORTED_BY_TYPE,
     UNIQUE_ID_PREFIX,
+    default_entry_options,
     device_type_of,
     device_unique_id,
     entry_stable_key,
@@ -855,6 +856,15 @@ def _remove_forecast_power_option(hass: HomeAssistant, entry: ConfigEntry) -> No
         hass.config_entries.async_update_entry(entry, options=options)
 
 
+def _fill_default_options(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Add the options a new entry starts with that this one lacks, so the
+    first save in the options form with nothing changed doesn't reload it.
+    Existing values win. Runs once, from async_migrate_entry."""
+    options = {**default_entry_options(modbus=is_modbus_entry(entry)), **entry.options}
+    if options != dict(entry.options):
+        hass.config_entries.async_update_entry(entry, options=options)
+
+
 def _cloud_battery_control_issue_id(entry: ConfigEntry) -> str:
     return f"cloud_battery_control_{entry.entry_id}"
 
@@ -894,7 +904,6 @@ def _retire_cloud_battery_control(
             options.pop(key, None)
         if not any(offers_device_control(entry, t) for t in types):
             options["enable_battery_control"] = False
-    coordinator.options = options
     if entry.data.get(_BATTERY_CONTROL_NOTICE):
         hass.config_entries.async_update_entry(entry, options=options)
         return

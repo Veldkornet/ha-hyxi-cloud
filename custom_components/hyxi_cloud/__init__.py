@@ -68,6 +68,7 @@ from .migrations import (
     _async_remove_subscription_store,
     _cleanup_control_entities,
     _cloud_battery_control_issue_id,
+    _fill_default_options,
     _mark_modbus_unique_ids,
     _merge_duplicate_battery_energy_sensors,
     _migrate_battery_sensor_unique_ids,
@@ -205,12 +206,15 @@ async def async_migrate_entry(  # NOSONAR
 
     Version 2 gives a Modbus entry's device entities their own unique_id
     prefix (see unique_id_prefix); 2.2 removes the Energy Manager's former
-    "Solar Forecast Current Power" option.
+    "Solar Forecast Current Power" option; 2.3 adds the default options a
+    new entry starts with.
     """
     if entry.version < 2 and is_modbus_entry(entry):
         _mark_modbus_unique_ids(hass, entry)
     if (entry.version, entry.minor_version) < (2, 2):
         _remove_forecast_power_option(hass, entry)
+    if (entry.version, entry.minor_version) < (2, 3):
+        _fill_default_options(hass, entry)
     hass.config_entries.async_update_entry(
         entry, version=CONFIG_VERSION, minor_version=CONFIG_MINOR_VERSION
     )
@@ -311,7 +315,6 @@ async def async_setup_entry(hass: HomeAssistant, entry: HyxiConfigEntry) -> bool
     if coordinator.engine is not None:
         coordinator.engine.start()
 
-    entry.async_on_unload(entry.add_update_listener(async_reload_entry))
     if discovery is not None:
         # After the platforms, so each is listening for new devices.
         _track_new_devices(hass, entry, coordinator, discovery)
@@ -613,17 +616,6 @@ def _async_setup_energy_manager(
         model="Energy Manager",
         via_device_id=inverter.id if inverter is not None else UNDEFINED,
     )
-
-
-async def async_reload_entry(hass: HomeAssistant, entry: HyxiConfigEntry) -> None:
-    """Reload config entry when options change."""
-    if entry.runtime_data.options == entry.options:
-        _LOGGER.debug(
-            "HYXI: Config entry data updated, skipping reload as options did not change"
-        )
-        return
-    _LOGGER.debug("HYXI: Options updated, reloading integration to apply new settings")
-    await hass.config_entries.async_reload(entry.entry_id)
 
 
 async def _async_setup_battery_protection(

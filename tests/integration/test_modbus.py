@@ -2314,3 +2314,59 @@ async def test_target_power_range_follows_the_devices_current_limit(hass):
         blocking=True,
     )
     assert float(hass.states.get(entity_id).state) == 3100
+
+
+@pytest.mark.asyncio
+async def test_reconfigure_reloads_the_entry_once(hass):
+    """A reconfigure applies the new address by reloading the entry once, and
+    the entry has no update listener to reload it a second time."""
+    from homeassistant import config_entries
+
+    import custom_components.hyxi_cloud as integration
+
+    entry = _modbus_entry(hass, modbus_family="halo")
+    flow_class = "custom_components.hyxi_cloud.config_flow.HyxiConfigFlow"
+
+    with (
+        patch(
+            "homeassistant.components.modbus.connection.ModbusConnection",
+            side_effect=lambda *args, **kwargs: _seeded_connection(),
+        ),
+        patch(
+            "custom_components.hyxi_cloud.async_unload_entry",
+            wraps=integration.async_unload_entry,
+        ) as unload,
+    ):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+        assert entry.update_listeners == []
+
+        result = await hass.config_entries.flow.async_init(
+            DOMAIN,
+            context={
+                "source": config_entries.SOURCE_RECONFIGURE,
+                "entry_id": entry.entry_id,
+            },
+        )
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {"modbus_type": "tcp"}
+        )
+        with (
+            patch(f"{flow_class}._tcp_reachable", return_value=True),
+            patch(
+                f"{flow_class}._probe_and_detect_modbus", return_value=(None, "halo")
+            ),
+        ):
+            result = await hass.config_entries.flow.async_configure(
+                result["flow_id"],
+                {
+                    "modbus_host": "192.168.1.51",
+                    "modbus_port": 502,
+                    "modbus_unit": 1,
+                },
+            )
+        await hass.async_block_till_done()
+
+    assert result["reason"] == "reconfigure_successful"
+    assert entry.data["modbus_host"] == "192.168.1.51"
+    assert unload.call_count == 1

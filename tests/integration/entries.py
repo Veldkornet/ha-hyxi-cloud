@@ -72,3 +72,20 @@ def seed_cache(hass_storage: dict, entry, devices: dict) -> None:
         "key": key,
         "data": {"cached_at": dt_util.utcnow().isoformat(), "devices": devices},
     }
+
+
+HYBRID_INVERTER = {
+    "device_name": "Inverter",
+    "model": "HYX-H10K-HT",
+    "device_type_code": "HYBRID_INVERTER",
+    "metrics": {"batSoc": "50"},
+}
+
+
+async def set_up_cloud_entry(hass: HomeAssistant, client: AsyncMock) -> MockConfigEntry:
+    """Add a cloud entry serving one hybrid inverter and set it up."""
+    entry = cloud_entry(hass)
+    serve_devices(client, {"SN_HYB": HYBRID_INVERTER})
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    return entry

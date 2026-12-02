@@ -42,6 +42,7 @@ from .const import (
     CONF_TRANSPORT,
     CONFIG_MINOR_VERSION,
     CONFIG_VERSION,
+    DEFAULT_CLOUD_INTERVAL,
     DEFAULT_MODBUS_BAUDRATE,
     DEFAULT_MODBUS_FAMILY,
     DEFAULT_MODBUS_FRAMER,
@@ -66,6 +67,7 @@ from .const import (
     MODBUS_TYPE_TCP,
     TRANSPORT_CLOUD,
     TRANSPORT_MODBUS,
+    default_entry_options,
     default_region_for_country,
     device_type_of,
     is_control_capable_device_type,
@@ -917,7 +919,9 @@ class HyxiConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):  # type: ignore[
                         data=data,
                         unique_id=self.unique_id,
                     )
-                return self.async_create_entry(title=title, data=data)
+                return self.async_create_entry(
+                    title=title, data=data, options=default_entry_options(modbus=True)
+                )
             errors["base"] = error
 
         return self.async_show_form(step_id=step_id, data_schema=schema, errors=errors)
@@ -1006,7 +1010,9 @@ class HyxiConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):  # type: ignore[
                     self._cloud_data = data
                     return await self.async_step_cloud_push()
                 return self.async_create_entry(
-                    title="HYXI Cloud", data=data, options={CONF_ENABLE_PUSH: False}
+                    title="HYXI Cloud",
+                    data=data,
+                    options=default_entry_options(modbus=False),
                 )
 
             errors["base"] = error
@@ -1032,6 +1038,7 @@ class HyxiConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):  # type: ignore[
                     title="HYXI Cloud",
                     data=self._cloud_data,
                     options={
+                        **default_entry_options(modbus=False),
                         CONF_ENABLE_PUSH: True,
                         **({CONF_PUSH_URL: push_url} if push_url else {}),
                     },
@@ -1100,7 +1107,7 @@ class HyxiConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):  # type: ignore[
         )
 
 
-class HyxiOptionsFlowHandler(config_entries.OptionsFlow):
+class HyxiOptionsFlowHandler(config_entries.OptionsFlowWithReload):
     """Handle HYXI optional settings (The Slider)."""
 
     def __init__(self, config_entry: config_entries.ConfigEntry) -> None:
@@ -1217,7 +1224,8 @@ class HyxiOptionsFlowHandler(config_entries.OptionsFlow):
         # rather than one field whose unit silently depends on transport.
         interval_key = "update_interval_modbus" if is_modbus else "update_interval"
         current_interval = options.get(
-            "update_interval", DEFAULT_MODBUS_INTERVAL if is_modbus else 5
+            "update_interval",
+            DEFAULT_MODBUS_INTERVAL if is_modbus else DEFAULT_CLOUD_INTERVAL,
         )
         em_enabled = options.get(CONF_EM_ENABLED, False)
         has_control_capable = self._has_control_capable_device()
