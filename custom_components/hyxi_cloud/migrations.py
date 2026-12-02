@@ -894,7 +894,6 @@ def _retire_cloud_battery_control(
             options.pop(key, None)
         if not any(offers_device_control(entry, t) for t in types):
             options["enable_battery_control"] = False
-    coordinator.options = options
     if entry.data.get(_BATTERY_CONTROL_NOTICE):
         hass.config_entries.async_update_entry(entry, options=options)
         return

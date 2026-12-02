@@ -181,7 +181,6 @@ class HyxiDataUpdateCoordinator(DataUpdateCoordinator):
         )
         self.client = client
         self.entry = entry
-        self.options = dict(entry.options)
         # The cloud entry's device discovery; polling has nothing to poll
         # until it has succeeded once.
         self.discovery: HyxiDiscoveryCoordinator | None = None

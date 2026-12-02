@@ -122,4 +122,3 @@ async def test_migration_removes_the_former_forecast_power_option(
 
     assert (entry.version, entry.minor_version) == (2, 2)
     assert entry.options == {"update_interval": 5}
-    assert entry.runtime_data.options == entry.options

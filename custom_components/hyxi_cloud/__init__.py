@@ -311,7 +311,6 @@ async def async_setup_entry(hass: HomeAssistant, entry: HyxiConfigEntry) -> bool
     if coordinator.engine is not None:
         coordinator.engine.start()
 
-    entry.async_on_unload(entry.add_update_listener(async_reload_entry))
     if discovery is not None:
         # After the platforms, so each is listening for new devices.
         _track_new_devices(hass, entry, coordinator, discovery)
@@ -613,17 +612,6 @@ def _async_setup_energy_manager(
         model="Energy Manager",
         via_device_id=inverter.id if inverter is not None else UNDEFINED,
     )
-
-
-async def async_reload_entry(hass: HomeAssistant, entry: HyxiConfigEntry) -> None:
-    """Reload config entry when options change."""
-    if entry.runtime_data.options == entry.options:
-        _LOGGER.debug(
-            "HYXI: Config entry data updated, skipping reload as options did not change"
-        )
-        return
-    _LOGGER.debug("HYXI: Options updated, reloading integration to apply new settings")
-    await hass.config_entries.async_reload(entry.entry_id)
 
 
 async def _async_setup_battery_protection(

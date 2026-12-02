@@ -1100,7 +1100,7 @@ class HyxiConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):  # type: ignore[
         )
 
 
-class HyxiOptionsFlowHandler(config_entries.OptionsFlow):
+class HyxiOptionsFlowHandler(config_entries.OptionsFlowWithReload):
     """Handle HYXI optional settings (The Slider)."""
 
     def __init__(self, config_entry: config_entries.ConfigEntry) -> None:
