@@ -230,24 +230,10 @@ def _battery_mode_row(
     )
     if serial is None:
         return None
-    rows = [
-        (coordinator.entry, coordinator, serial)
-        for entry_id in device.config_entries
-        if (coordinator := coordinators.get(entry_id)) is not None
-        and serial in (coordinator.data or {})
-    ]
-    # A device on both a cloud and a Modbus entry is switched through the
-    # entry that can control its battery.
-    return next(
-        (
-            row
-            for row in rows
-            if is_control_capable_device_type(
-                row[0], device_type_of(row[1].data[serial])
-            )
-        ),
-        rows[0] if rows else None,
-    )
+    coordinator = coordinators.get(device.config_entry_id)
+    if coordinator is None or serial not in (coordinator.data or {}):
+        return None
+    return coordinator.entry, coordinator, serial
 
 
 def _loaded_coordinators(

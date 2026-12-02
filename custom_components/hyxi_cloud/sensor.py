@@ -1911,7 +1911,7 @@ class HyxiSensor(HyxiBaseSensor):
         key_lower = description.key.lower()
         self._attr_unique_id = device_unique_id(coordinator.entry, sn, description.key)
         self._attr_translation_key = description.translation_key or key_lower
-        self.entity_id = f"sensor.hyxi_{sn}_{key_lower}"
+        self.entity_id = f"sensor.hyxi_{sn}_{key_lower}".lower()
 
         if key_lower in INT_SENSOR_KEYS:
             self._parser_func = self._parse_int_sensor
@@ -2453,7 +2453,7 @@ class HyxiBatteryEnergyPeriodSensor(
         self._attr_unique_id = device_unique_id(
             coordinator.entry, sn, f"bat_{direction}_{period}"
         )
-        self.entity_id = f"sensor.hyxi_{sn}_bat_{direction}_{period}"
+        self.entity_id = f"sensor.hyxi_{sn}_bat_{direction}_{period}".lower()
         self._attr_translation_key = f"bat_{direction}_{period}"
         self._attr_icon = self._ICONS[direction]
         self._attr_entity_registry_enabled_default = period in ("today", "month")

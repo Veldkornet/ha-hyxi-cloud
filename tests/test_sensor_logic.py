@@ -753,7 +753,7 @@ def test_battery_serial_mapping(base_sensor):
 
     # Identity: inverter serial, not batSn -- see _migrate_battery_sensor_unique_ids.
     assert sensor._attr_unique_id == "hyxi_INV123_batSoc"
-    assert sensor.entity_id == "sensor.hyxi_INV123_batsoc"
+    assert sensor.entity_id == "sensor.hyxi_inv123_batsoc"
     # Grouping: still the battery device.
     assert sensor.device_info["identifiers"] == {("hyxi_cloud", "BAT_REAL_123")}
     assert sensor.device_info["name"] == "Battery BAT_REAL_123"

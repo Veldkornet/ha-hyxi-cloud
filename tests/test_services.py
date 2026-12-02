@@ -8,7 +8,6 @@ from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 
 from custom_components.hyxi_cloud.const import DOMAIN
 from custom_components.hyxi_cloud.services import (
-    _battery_mode_row,
     _resolve_battery_mode_targets,
     setup_services,
 )
@@ -216,8 +215,8 @@ async def test_cancel_uses_the_entry_whose_credentials_hold_the_code(
 # ── set_battery_mode ───────────────────────────────────────────────────
 
 
-def _fake_device(serial="SN1", entry_ids=("entry_123",)):
-    return MagicMock(identifiers={(DOMAIN, serial)}, config_entries=list(entry_ids))
+def _fake_device(serial="SN1", entry_id="entry_123"):
+    return MagicMock(identifiers={(DOMAIN, serial)}, config_entry_id=entry_id)
 
 
 @pytest.fixture
@@ -373,7 +372,7 @@ def test_resolve_battery_mode_targets_skips_unknown_and_foreign_devices(
     mock_coordinator.data = {"SN1": {}}
 
     unknown = MagicMock(
-        identifiers={("other_domain", "x")}, config_entries=["entry_123"]
+        identifiers={("other_domain", "x")}, config_entry_id="entry_123"
     )
     not_polled = _fake_device("SN_GONE")
 
@@ -390,29 +389,6 @@ def test_resolve_battery_mode_targets_skips_unknown_and_foreign_devices(
     ):
         rows = _resolve_battery_mode_targets(hass, {"a", "b", "c"}, set())
     assert rows == []
-
-
-def _coordinator_for(entry_id: str, transport: str | None, device_code: str):
-    coordinator = MagicMock()
-    coordinator.entry.entry_id = entry_id
-    coordinator.entry.data = {"transport": transport} if transport else {}
-    coordinator.data = {"SN1": {"device_type_code": device_code}}
-    return coordinator
-
-
-@pytest.mark.parametrize("order", [("cloud", "modbus"), ("modbus", "cloud")])
-def test_a_device_on_cloud_and_modbus_resolves_to_modbus(order):
-    """A device on both a cloud and a Modbus entry is switched through the
-    Modbus entry, whichever comes first."""
-    coordinators = {
-        "cloud": _coordinator_for("cloud", None, "HYBRID_INVERTER"),
-        "modbus": _coordinator_for("modbus", "modbus", "HYBRID_INVERTER"),
-    }
-    device = _fake_device("SN1", order)
-
-    row = _battery_mode_row(device, coordinators)
-
-    assert row[1] is coordinators["modbus"]
 
 
 @pytest.mark.asyncio

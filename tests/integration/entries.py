@@ -1,5 +1,6 @@
 """Config entries shared by the integration tests."""
 
+import logging
 from unittest.mock import AsyncMock
 
 from homeassistant.core import HomeAssistant
@@ -89,3 +90,26 @@ async def set_up_cloud_entry(hass: HomeAssistant, client: AsyncMock) -> MockConf
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
     return entry
+
+
+def home_assistant_warnings_about_us(records: list[logging.LogRecord]) -> list[str]:
+    """The deprecation warnings Home Assistant itself logged about this
+    integration.
+
+    Home Assistant reports a deprecated use by a custom integration (a field
+    set the old way, a deprecated alias) as a warning from one of its own
+    loggers that names the integration and calls the use deprecated. Our own
+    loggers, and Home Assistant's other warnings that name us (a failed
+    setup, say), are not counted.
+    """
+    messages = (
+        record.getMessage()
+        for record in records
+        if record.levelno >= logging.WARNING
+        and record.name.startswith("homeassistant.")
+    )
+    return [
+        message
+        for message in messages
+        if DOMAIN in message and ("deprecated" in message or "stop working" in message)
+    ]
