@@ -211,18 +211,28 @@ def _resolve_battery_mode_targets(
             all_device_ids.add(entity.device_id)
 
     coordinators = _loaded_coordinators(hass)
-    return [
-        row
-        for device_id in all_device_ids
-        if (row := _battery_mode_row(dev_reg.async_get(device_id), coordinators))
-    ]
+    rows = []
+    for device_id in all_device_ids:
+        device = dev_reg.async_get(device_id, include_composite_devices=False)
+        composite = device is None
+        if composite:
+            device = dev_reg.async_get(device_id)
+        if row := _battery_mode_row(device, coordinators, composite):
+            rows.append(row)
+    return rows
 
 
 def _battery_mode_row(
-    device, coordinators: dict
+    device, coordinators: dict, composite: bool = False
 ) -> tuple[ConfigEntry, HyxiDataUpdateCoordinator, str] | None:
     """Map one device to (entry, coordinator, serial), or None if it is not
-    a HYXI inverter this integration is currently polling."""
+    a HYXI inverter this integration is currently polling.
+
+    A device belongs to one config entry. The exception is the composite
+    device Home Assistant restores for a device ID saved before devices were
+    split per entry; it spans the former entries, and the one that can
+    control the battery is preferred.
+    """
     if device is None:
         return None
     serial = next(
@@ -230,14 +240,13 @@ def _battery_mode_row(
     )
     if serial is None:
         return None
+    entry_ids = device.config_entries if composite else (device.config_entry_id,)
     rows = [
         (coordinator.entry, coordinator, serial)
-        for entry_id in device.config_entries
+        for entry_id in entry_ids
         if (coordinator := coordinators.get(entry_id)) is not None
         and serial in (coordinator.data or {})
     ]
-    # A device on both a cloud and a Modbus entry is switched through the
-    # entry that can control its battery.
     return next(
         (
             row

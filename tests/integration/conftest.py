@@ -4,6 +4,8 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
+from tests.integration.entries import home_assistant_warnings_about_us
+
 
 @pytest.fixture
 def client():
@@ -26,3 +28,17 @@ def unloads():
         wraps=integration.async_unload_entry,
     ) as unload:
         yield unload
+
+
+@pytest.fixture(autouse=True)
+def no_deprecation_warnings_about_us(caplog):
+    """Fail a test when Home Assistant logs a deprecation warning about this
+    integration: the tests would otherwise pass while users' logs fill up,
+    and a future Home Assistant stops accepting the deprecated use."""
+    yield
+    warnings = home_assistant_warnings_about_us(
+        caplog.get_records("setup") + caplog.get_records("call")
+    )
+    assert not warnings, "Home Assistant logged deprecation warnings:\n" + "\n".join(
+        sorted(set(warnings))
+    )
