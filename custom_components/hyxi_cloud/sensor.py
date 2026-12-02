@@ -1545,7 +1545,7 @@ def _em_sensors(entry, coordinator) -> list[SensorEntity]:
     )
     parent_id = via_device_id(coordinator.hass, entry.entry_id, em_sn)
     if parent_id is not None:
-        em_device_info["via_device_id"] = parent_id
+        em_device_info.via_device_id = parent_id
     return [
         EMSensor(coordinator, em_sn, EMSensorDef("current_decision", em_device_info)),
         EMSensor(coordinator, em_sn, EMSensorDef("last_action", em_device_info)),
@@ -1618,7 +1618,7 @@ def _battery_device_info(
         serial_number=bat_sn,
     )
     if parent_id := via_device_id(hass, config_entry_id, inverter_sn):
-        info["via_device_id"] = parent_id
+        info.via_device_id = parent_id
     return info
 
 

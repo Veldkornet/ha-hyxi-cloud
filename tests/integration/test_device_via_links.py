@@ -17,6 +17,7 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from pytest_homeassistant.common import MockConfigEntry
 
+from custom_components.hyxi_cloud import _async_setup_energy_manager
 from custom_components.hyxi_cloud.const import (
     CONF_ACCESS_KEY,
     CONF_EM_ENABLED,
@@ -25,6 +26,19 @@ from custom_components.hyxi_cloud.const import (
     DOMAIN,
 )
 from tests.integration.entries import serve_devices
+
+
+@pytest.fixture(autouse=True)
+def no_device_info_item_assignment():
+    """A DeviceInfo is a dataclass: a link is set as an attribute, since
+    Home Assistant deprecates filling one in with ``info["field"] = value``.
+    Fail on the item form whatever version these run on."""
+
+    def refuse(self, key, value):
+        raise AssertionError(f"DeviceInfo[{key!r}] assigned as an item")
+
+    with patch.object(dr.DeviceInfo, "__setitem__", refuse):
+        yield
 
 
 def _make_entry(hass: HomeAssistant, options: dict | None = None) -> MockConfigEntry:
@@ -88,6 +102,52 @@ async def test_energy_manager_device_links_to_its_inverter(hass: HomeAssistant):
         if e.domain in ("sensor", "binary_sensor")
     ]
     assert em_entities, "EM sensors were dropped (via_device_id rejected)"
+
+
+@pytest.mark.asyncio
+@pytest.mark.usefixtures("cloud_battery_control")
+async def test_energy_manager_keeps_its_link_when_the_inverter_is_not_found(
+    hass: HomeAssistant,
+):
+    """Registering the Energy Manager device again while its inverter can't
+    be looked up leaves the existing link alone instead of clearing it."""
+    inv_sn = "INV_EM"
+    entry = _make_entry(
+        hass, options={CONF_EM_ENABLED: True, CONF_EM_INVERTER_SN: inv_sn}
+    )
+    await _setup(
+        hass,
+        entry,
+        {
+            inv_sn: {
+                "device_name": "Inverter",
+                "device_type_code": "HYBRID_INVERTER",
+                "metrics": {"batSoc": "50", "deviceSn": inv_sn},
+            }
+        },
+    )
+    device_registry = dr.async_get(hass)
+    em_identifier = (DOMAIN, f"{inv_sn}_energy_manager")
+    linked = device_registry.async_get_device_by_identifier(
+        em_identifier, entry.entry_id
+    ).via_device_id
+    assert linked is not None
+
+    coordinator = entry.runtime_data
+    running_engine = coordinator.engine
+    with (
+        patch.object(
+            dr.DeviceRegistry, "async_get_device_by_identifier", return_value=None
+        ),
+        patch("custom_components.hyxi_cloud.engine.EnergyManagerEngine"),
+    ):
+        _async_setup_energy_manager(hass, entry, coordinator)
+    coordinator.engine = running_engine
+
+    em_device = device_registry.async_get_device_by_identifier(
+        em_identifier, entry.entry_id
+    )
+    assert em_device.via_device_id == linked
 
 
 @pytest.mark.asyncio

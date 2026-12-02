@@ -80,7 +80,7 @@ async def async_setup_entry(
         )
         parent_id = via_device_id(hass, entry.entry_id, em_sn)
         if parent_id is not None:
-            em_device_info["via_device_id"] = parent_id
+            em_device_info.via_device_id = parent_id
         entities.append(
             EMBinarySensor(coordinator, em_sn, "night_mode_active", em_device_info)
         )
@@ -267,7 +267,7 @@ class HyxiDeviceAlarmSensor(
         if parent_sn:
             parent_id = via_device_id(coordinator.hass, entry.entry_id, parent_sn, sn)
             if parent_id is not None:
-                self._attr_device_info["via_device_id"] = parent_id
+                self._attr_device_info.via_device_id = parent_id
         self._update_internal_state()
 
     @callback

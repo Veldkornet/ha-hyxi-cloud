@@ -2,7 +2,7 @@
 
 import asyncio
 import logging
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from aiohttp import ClientError
 from homeassistant.config_entries import ConfigEntry
@@ -18,7 +18,7 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.dispatcher import async_dispatcher_send
-from homeassistant.helpers.typing import UNDEFINED, ConfigType
+from homeassistant.helpers.typing import ConfigType
 from homeassistant.helpers.update_coordinator import UpdateFailed
 from hyxi_cloud_api import HyxiApiClient
 from hyxi_cloud_api import __version__ as API_VERSION
@@ -601,20 +601,21 @@ def _async_setup_energy_manager(
     engine = EnergyManagerEngine(hass, coordinator, em_config)
     coordinator.engine = engine
 
-    # Register EM virtual device under its inverter. UNDEFINED (not None)
-    # when the inverter isn't found, so a lookup miss leaves any existing
-    # link alone instead of clearing it.
+    # Register EM virtual device under its inverter. The link is left out
+    # (not set to None) when the inverter isn't found, so a lookup miss
+    # leaves any existing link alone instead of clearing it.
     device_registry = dr.async_get(hass)
     inverter = device_registry.async_get_device_by_identifier(
         (DOMAIN, em_sn), entry.entry_id
     )
+    link: dict[str, Any] = {"via_device_id": inverter.id} if inverter else {}
     device_registry.async_get_or_create(
         config_entry_id=entry.entry_id,
         identifiers={(DOMAIN, f"{em_sn}_energy_manager")},
         name="Energy Manager",
         manufacturer=MANUFACTURER,
         model="Energy Manager",
-        via_device_id=inverter.id if inverter is not None else UNDEFINED,
+        **link,
     )
 
 
