@@ -1,4 +1,4 @@
-name: "HomeAssistant Beta Tests"
+name: "HomeAssistant Channel Tests"
 permissions:
   contents: read
 
@@ -15,10 +15,16 @@ concurrency:
 
 jobs:
   test:
+    name: test (${{ matrix.channel }})
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # The channels Home Assistant publishes at version.home-assistant.io.
+        channel: [stable, beta]
     permissions:
       contents: read
-      issues: write # To file/track an issue if the HA pre-release breaks us
+      issues: write # To file/track an issue if a Home Assistant release breaks us
     env:
       # Same as tests.yml: don't build our own backend on install.
       UV_NO_INSTALL_PROJECT: "1"
@@ -44,6 +50,7 @@ jobs:
             rekor.sigstore.dev:443
             releases.astral.sh:443
             tuf-repo-cdn.sigstore.dev:443
+            version.home-assistant.io:443
             github-releases.s3.amazonaws.com:443
             release-assets.githubusercontent.com:443
 
@@ -59,29 +66,80 @@ jobs:
       - name: Install locked dependencies
         run: uv sync --locked --extra test
 
-      - name: Upgrade to the newest Home Assistant pre-release
-        # pytest-homeassistant versions track Home Assistant's own, betas
-        # included, and pin homeassistant exactly. When no beta is out this
-        # resolves to the latest stable release, so the run is still valid.
+      - name: Look up the channel's Home Assistant version
+        id: ha
+        env:
+          CHANNEL: ${{ matrix.channel }}
         run: |
-          uv pip install --upgrade --prerelease=allow --only-binary :all: pytest-homeassistant
+          version=$(curl -fsS "https://version.home-assistant.io/${CHANNEL}.json" | jq -r '.homeassistant.default')
+          if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(b[0-9]+)?$ ]]; then
+            echo "::error::Unexpected ${CHANNEL} version: ${version}"
+            exit 1
+          fi
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+          echo "Home Assistant ${CHANNEL}: ${version}"
+
+      - name: Check pytest-homeassistant has that version
+        # pytest-homeassistant versions track Home Assistant's own, betas
+        # included, but trail a release by a little while. Until then there is
+        # nothing to test against, so say so instead of failing.
+        id: package
+        env:
+          VERSION: ${{ steps.ha.outputs.version }}
+        run: |
+          # Only a 404 means "not published"; a timeout or a server error is
+          # a failure, so it isn't mistaken for a release that isn't out yet.
+          http_status=$(curl -sS -o /dev/null -w '%{http_code}' "https://pypi.org/pypi/pytest-homeassistant/${VERSION}/json") || {
+            echo "::error::Could not reach PyPI"
+            exit 1
+          }
+          case "$http_status" in
+            200)
+              echo "found=true" >> "$GITHUB_OUTPUT"
+              ;;
+            404)
+              echo "found=false" >> "$GITHUB_OUTPUT"
+              echo "::notice::pytest-homeassistant ${VERSION} is not published yet, so this channel was not tested."
+              ;;
+            *)
+              echo "::error::PyPI answered HTTP ${http_status} for pytest-homeassistant ${VERSION}"
+              exit 1
+              ;;
+          esac
+
+      - name: Install that Home Assistant version
+        if: steps.package.outputs.found == 'true'
+        env:
+          VERSION: ${{ steps.ha.outputs.version }}
+        run: |
+          uv pip install --prerelease=allow --only-binary :all: "pytest-homeassistant==${VERSION}"
           uv pip list | grep -iE '^(homeassistant|pytest-homeassistant) '
+          test "$(uv pip list | awk '$1=="homeassistant" {print $2}')" = "${VERSION}"
 
       # The hand-mocked unit tests stub `homeassistant`, so they prove nothing
       # about a newer Home Assistant (and clash with its pytest plugin); only
       # the real-`hass` integration suite and the type check run here.
       - name: Run Integration Tests
+        if: steps.package.outputs.found == 'true'
         run: HYXI_INTEGRATION_TEST="1" uv run pytest tests/integration -v -p no:warnings
 
+      - name: Check the Modbus pins against this Core release
+        if: steps.package.outputs.found == 'true'
+        run: HYXI_INTEGRATION_TEST="1" uv run pytest tests/test_core_pins.py -v -p no:warnings
+
       - name: Run mypy
+        if: steps.package.outputs.found == 'true'
         run: uv run mypy --config-file mypy.ini
 
       - name: 🚨 File tracking issue on failure
         if: failure()
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          CHANNEL: ${{ matrix.channel }}
         with:
           script: |
-            const label = "ha-beta-failure";
+            const channel = process.env.CHANNEL;
+            const label = `ha-${channel}-failure`;
             const { data: existing } = await github.rest.issues.listForRepo({
               owner: context.repo.owner,
               repo: context.repo.repo,
@@ -96,7 +154,7 @@ jobs:
             await github.rest.issues.create({
               owner: context.repo.owner,
               repo: context.repo.repo,
-              title: "⚠️ HA Beta: the test suites are failing against the newest Home Assistant pre-release",
+              title: `⚠️ HA ${channel}: the test suites are failing against the ${channel} Home Assistant release`,
               labels: [label],
-              body: `The nightly HA Beta Tests workflow failed against the newest Home Assistant pre-release, which usually means an upcoming HA release will break this integration.\n\nSee the [failed run](${runUrl}) for details. This issue will stay open until closed manually — please close it once resolved.`,
+              body: `The nightly HA Channel Tests workflow failed against the ${channel} Home Assistant release, which usually means this integration breaks (or is about to) on it.\n\nSee the [failed run](${runUrl}) for details. This issue will stay open until closed manually — please close it once resolved.`,
             });
