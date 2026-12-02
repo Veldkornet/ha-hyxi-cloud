@@ -46,6 +46,7 @@ from custom_components.hyxi_cloud.entity import (
     HyxiEntity,
     SettingsSyncMixin,
     via_device_id,
+    via_device_link,
 )
 
 
@@ -231,3 +232,15 @@ def test_note_write_stamps_last_write_at_with_the_current_monotonic_time():
     last_write_at = entity._last_write_at
     assert last_write_at is not None
     assert before <= last_write_at <= after
+
+
+def test_via_device_link_carries_the_parent_id():
+    """A resolved parent becomes the via_device_id field."""
+    assert via_device_link("parent-device-id") == {"via_device_id": "parent-device-id"}
+
+
+@pytest.mark.parametrize("parent_id", [None, ""])
+def test_via_device_link_is_empty_without_a_parent(parent_id):
+    """No parent leaves the field out, so a DeviceInfo built from it has no
+    link, and a registry call made with it keeps any link it already has."""
+    assert not via_device_link(parent_id)

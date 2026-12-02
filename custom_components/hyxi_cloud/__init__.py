@@ -2,7 +2,7 @@
 
 import asyncio
 import logging
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 from aiohttp import ClientError
 from homeassistant.config_entries import ConfigEntry
@@ -63,7 +63,7 @@ from .coordinator import (
     HyxiDiscoveryCoordinator,
 )
 from .devices import _async_register_devices
-from .entity import new_devices_signal
+from .entity import new_devices_signal, via_device_link
 from .migrations import (
     _async_remove_subscription_store,
     _cleanup_control_entities,
@@ -608,14 +608,13 @@ def _async_setup_energy_manager(
     inverter = device_registry.async_get_device_by_identifier(
         (DOMAIN, em_sn), entry.entry_id
     )
-    link: dict[str, Any] = {"via_device_id": inverter.id} if inverter else {}
     device_registry.async_get_or_create(
         config_entry_id=entry.entry_id,
         identifiers={(DOMAIN, f"{em_sn}_energy_manager")},
         name="Energy Manager",
         manufacturer=MANUFACTURER,
         model="Energy Manager",
-        **link,
+        **via_device_link(inverter.id if inverter else None),
     )
 
 

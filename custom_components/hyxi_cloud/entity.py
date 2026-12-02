@@ -88,6 +88,19 @@ def via_device_id(
     return device.id if device is not None else None
 
 
+def via_device_link(parent_id: str | None) -> dict[str, Any]:
+    """The ``via_device_id`` field for a ``DeviceInfo``, or nothing when the
+    parent is unknown.
+
+    Passed to the constructor (``DeviceInfo(..., **via_device_link(id))``)
+    because ``DeviceInfo`` is a plain dict on Home Assistant 2026.9 and 2026.10
+    and a dataclass from 2026.11, and only the constructor works on both.
+    Leaving the field out also leaves any existing link alone instead of
+    clearing it.
+    """
+    return {"via_device_id": parent_id} if parent_id else {}
+
+
 def device_info(sn: str, dev_data: dict) -> DeviceInfo:
     """Device info for the cloud device `sn`, from its cached `dev_data`."""
     return DeviceInfo(

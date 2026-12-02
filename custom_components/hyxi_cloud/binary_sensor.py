@@ -41,7 +41,7 @@ from .const import (
     normalize_device_type,
 )
 from .coordinator import HyxiConfigEntry
-from .entity import device_entities, via_device_id
+from .entity import device_entities, via_device_id, via_device_link
 
 if TYPE_CHECKING:
     from .coordinator import HyxiDataUpdateCoordinator
@@ -77,10 +77,8 @@ async def async_setup_entry(
             name="Energy Manager",
             manufacturer=MANUFACTURER,
             model="Energy Manager",
+            **via_device_link(via_device_id(hass, entry.entry_id, em_sn)),
         )
-        parent_id = via_device_id(hass, entry.entry_id, em_sn)
-        if parent_id is not None:
-            em_device_info.via_device_id = parent_id
         entities.append(
             EMBinarySensor(coordinator, em_sn, "night_mode_active", em_device_info)
         )
@@ -255,6 +253,11 @@ class HyxiDeviceAlarmSensor(
         metrics = device_data.get("metrics", {})
         parent_sn = metrics.get("parentSn")
 
+        parent_id = (
+            via_device_id(coordinator.hass, entry.entry_id, parent_sn, sn)
+            if parent_sn
+            else None
+        )
         self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, sn)},
             name=device_data.get("device_name") or f"Device {sn}",
@@ -262,12 +265,8 @@ class HyxiDeviceAlarmSensor(
             model=device_data.get("model"),
             sw_version=device_data.get("sw_version"),
             hw_version=device_data.get("hw_version"),
+            **via_device_link(parent_id),
         )
-
-        if parent_sn:
-            parent_id = via_device_id(coordinator.hass, entry.entry_id, parent_sn, sn)
-            if parent_id is not None:
-                self._attr_device_info.via_device_id = parent_id
         self._update_internal_state()
 
     @callback

@@ -30,9 +30,10 @@ from tests.integration.entries import serve_devices
 
 @pytest.fixture(autouse=True)
 def no_device_info_item_assignment():
-    """A DeviceInfo is a dataclass: a link is set as an attribute, since
-    Home Assistant deprecates filling one in with ``info["field"] = value``.
-    Fail on the item form whatever version these run on."""
+    """A link goes into the DeviceInfo constructor: Home Assistant deprecates
+    filling one in with ``info["field"] = value``, and a DeviceInfo is a plain
+    dict, with no attributes to set, before 2026.11. Fail on the item form
+    whatever version these run on."""
 
     def refuse(self, key, value):
         raise AssertionError(f"DeviceInfo[{key!r}] assigned as an item")

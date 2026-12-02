@@ -53,7 +53,12 @@ from .const import (
     modbus_service_device_info,
     normalize_device_type,
 )
-from .entity import device_entities, on_new_devices, via_device_id
+from .entity import (
+    device_entities,
+    on_new_devices,
+    via_device_id,
+    via_device_link,
+)
 
 if TYPE_CHECKING:
     from .coordinator import HyxiConfigEntry, HyxiDataUpdateCoordinator
@@ -1542,10 +1547,8 @@ def _em_sensors(entry, coordinator) -> list[SensorEntity]:
         name="Energy Manager",
         manufacturer=MANUFACTURER,
         model="Energy Manager",
+        **via_device_link(via_device_id(coordinator.hass, entry.entry_id, em_sn)),
     )
-    parent_id = via_device_id(coordinator.hass, entry.entry_id, em_sn)
-    if parent_id is not None:
-        em_device_info.via_device_id = parent_id
     return [
         EMSensor(coordinator, em_sn, EMSensorDef("current_decision", em_device_info)),
         EMSensor(coordinator, em_sn, EMSensorDef("last_action", em_device_info)),
@@ -1610,16 +1613,14 @@ def _battery_device_info(
     """
     if bat_sn == inverter_sn:
         return None
-    info = DeviceInfo(
+    return DeviceInfo(
         identifiers={(DOMAIN, bat_sn)},
         name=f"Battery {bat_sn}",
         manufacturer=MANUFACTURER,
         model="Energy Storage System",
         serial_number=bat_sn,
+        **via_device_link(via_device_id(hass, config_entry_id, inverter_sn)),
     )
-    if parent_id := via_device_id(hass, config_entry_id, inverter_sn):
-        info.via_device_id = parent_id
-    return info
 
 
 class HyxiBaseSensor(
