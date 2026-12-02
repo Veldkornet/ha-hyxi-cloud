@@ -2,7 +2,12 @@
 
 from custom_components.hyxi_cloud.const import (
     BASE_URL_DEFAULT,
+    CONF_BACK_DISCOVERY,
+    CONF_ENABLE_PUSH,
+    DEFAULT_CLOUD_INTERVAL,
+    DEFAULT_MODBUS_INTERVAL,
     DEFAULT_REGION,
+    default_entry_options,
     default_region_for_country,
     detect_phase_type,
     get_raw_device_code,
@@ -395,3 +400,23 @@ def test_default_region_for_country():
     assert default_region_for_country("ZA") == DEFAULT_REGION
     assert default_region_for_country(None) == DEFAULT_REGION
     assert default_region_for_country("") == DEFAULT_REGION
+
+
+def test_default_entry_options_for_a_cloud_entry():
+    """A cloud entry starts with what the options form would save unchanged,
+    push included."""
+    assert default_entry_options(modbus=False) == {
+        "update_interval": DEFAULT_CLOUD_INTERVAL,
+        CONF_BACK_DISCOVERY: False,
+        "enable_battery_control": False,
+        CONF_ENABLE_PUSH: False,
+    }
+
+
+def test_default_entry_options_for_a_modbus_entry():
+    """A Modbus entry polls in seconds and has no push, a cloud service."""
+    assert default_entry_options(modbus=True) == {
+        "update_interval": DEFAULT_MODBUS_INTERVAL,
+        CONF_BACK_DISCOVERY: False,
+        "enable_battery_control": False,
+    }

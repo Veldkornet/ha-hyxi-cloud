@@ -12,6 +12,7 @@ from custom_components.hyxi_cloud.const import (
     CONF_EM_FORECAST_POWER_ENTITY,
     CONF_EM_INVERTER_SN,
     CONF_EM_P1_ENTITY,
+    default_entry_options,
 )
 from tests.integration.entries import cloud_entry, serve_devices
 
@@ -120,5 +121,8 @@ async def test_migration_removes_the_former_forecast_power_option(
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
 
-    assert (entry.version, entry.minor_version) == (2, 2)
-    assert entry.options == {"update_interval": 5}
+    assert (entry.version, entry.minor_version) == (2, 3)
+    assert entry.options == {
+        **default_entry_options(modbus=False),
+        "update_interval": 5,
+    }

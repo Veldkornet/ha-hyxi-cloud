@@ -20,6 +20,7 @@ from .const import (
     MODBUS_UNIQUE_ID_PREFIX,
     ONLY_WHEN_REPORTED_BY_TYPE,
     UNIQUE_ID_PREFIX,
+    default_entry_options,
     device_type_of,
     device_unique_id,
     entry_stable_key,
@@ -852,6 +853,15 @@ def _remove_forecast_power_option(hass: HomeAssistant, entry: ConfigEntry) -> No
     if CONF_EM_FORECAST_POWER_ENTITY in entry.options:
         options = dict(entry.options)
         options.pop(CONF_EM_FORECAST_POWER_ENTITY)
+        hass.config_entries.async_update_entry(entry, options=options)
+
+
+def _fill_default_options(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Add the options a new entry starts with that this one lacks, so the
+    first save in the options form with nothing changed doesn't reload it.
+    Existing values win. Runs once, from async_migrate_entry."""
+    options = {**default_entry_options(modbus=is_modbus_entry(entry)), **entry.options}
+    if options != dict(entry.options):
         hass.config_entries.async_update_entry(entry, options=options)
 
 

@@ -16,6 +16,7 @@ from custom_components.hyxi_cloud.const import (
     CONF_TRANSPORT,
     DOMAIN,
     TRANSPORT_CLOUD,
+    default_entry_options,
 )
 from tests.integration.entries import cloud_entry, serve_devices
 
@@ -80,7 +81,7 @@ async def test_leaving_push_off_creates_the_entry_without_a_push_step(
 
     assert result["type"] == data_entry_flow.FlowResultType.CREATE_ENTRY
     entry = hass.config_entries.async_entries(DOMAIN)[0]
-    assert entry.options == {CONF_ENABLE_PUSH: False}
+    assert entry.options == default_entry_options(modbus=False)
     assert CONF_ENABLE_PUSH not in entry.data
     clients.subscribe_real_time_data.assert_not_called()
 
@@ -101,7 +102,10 @@ async def test_turning_push_on_asks_for_the_callback_url_next(
 
     assert result["type"] == data_entry_flow.FlowResultType.CREATE_ENTRY
     entry = hass.config_entries.async_entries(DOMAIN)[0]
-    assert entry.options == {CONF_ENABLE_PUSH: True}
+    assert entry.options == {
+        **default_entry_options(modbus=False),
+        CONF_ENABLE_PUSH: True,
+    }
     url = clients.subscribe_real_time_data.await_args.args[0]
     assert url.startswith("https://ha.example.com/api/webhook/")
 

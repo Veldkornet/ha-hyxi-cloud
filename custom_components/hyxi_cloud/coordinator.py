@@ -23,6 +23,7 @@ from hyxi_cloud_api import (
 
 from .const import (
     CONF_BACK_DISCOVERY,
+    DEFAULT_CLOUD_INTERVAL,
     DEFAULT_MODBUS_INTERVAL,
     DOMAIN,
     WRONG_KEY_KINDS,
@@ -150,7 +151,7 @@ class HyxiDataUpdateCoordinator(DataUpdateCoordinator):
 
     def __init__(self, hass: HomeAssistant, client: HyxiApiClient, entry: ConfigEntry):
         """Initialize the coordinator with dynamic interval."""
-        interval = entry.options.get("update_interval", 5)
+        interval = entry.options.get("update_interval", DEFAULT_CLOUD_INTERVAL)
 
         # The same "update_interval" option means minutes for the rate-limited
         # cloud API but seconds for local Modbus polling (HyxiModbusCoordinator

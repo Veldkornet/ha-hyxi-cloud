@@ -122,7 +122,9 @@ DETECTION_TIMEOUT = 3.0
 # device on a local network completes a TCP handshake in a few
 # milliseconds, so this has ample margin without inheriting that cost.
 DETECTION_CONNECT_TIMEOUT = 2.0
-# Local polling is cheap compared with the rate-limited cloud API.
+# The update interval an entry starts with: minutes for the rate-limited cloud
+# API, seconds for local Modbus polling, which is cheap by comparison.
+DEFAULT_CLOUD_INTERVAL = 5
 DEFAULT_MODBUS_INTERVAL = 15
 
 # Which wire framing a TCP gateway speaks. Detected automatically during
@@ -264,11 +266,28 @@ def is_modbus_entry(entry: Any) -> bool:
     return entry_transport(entry) == TRANSPORT_MODBUS
 
 
+def default_entry_options(*, modbus: bool) -> dict[str, Any]:
+    """The options a new entry starts with: what the options form saves for a
+    user who changes nothing, so a first save with no edits doesn't count as
+    a change and reload the entry. Push is a cloud service, so only cloud
+    entries have it."""
+    options: dict[str, Any] = {
+        "update_interval": DEFAULT_MODBUS_INTERVAL
+        if modbus
+        else DEFAULT_CLOUD_INTERVAL,
+        CONF_BACK_DISCOVERY: False,
+        "enable_battery_control": False,
+    }
+    if not modbus:
+        options[CONF_ENABLE_PUSH] = False
+    return options
+
+
 # The config entries' version: 2 moved Modbus entries' device entities
 # onto their own unique_id prefix, which earlier versions don't read.
 CONFIG_VERSION = 2
 # Their minor version; async_migrate_entry says what each step changes.
-CONFIG_MINOR_VERSION = 2
+CONFIG_MINOR_VERSION = 3
 
 
 UNIQUE_ID_PREFIX = "hyxi_"
