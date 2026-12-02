@@ -16,12 +16,12 @@ def _record(name: str, level: int, message: str) -> logging.LogRecord:
     "message",
     [
         "Detected that custom integration 'hyxi_cloud' sets "
-        "`DeviceInfo['via_device_id']`; set the attribute instead, which is "
-        "deprecated",
+        + "`DeviceInfo['via_device_id']`; set the attribute instead, which is "
+        + "deprecated",
         "The deprecated alias UNDEFINED was used from hyxi_cloud. It will be "
-        "removed in HA Core 2027.12.",
+        + "removed in HA Core 2027.12.",
         "Detected that custom integration 'hyxi_cloud' calls x. This will stop "
-        "working in Home Assistant 2027.1.0",
+        + "working in Home Assistant 2027.1.0",
     ],
 )
 def test_a_deprecation_warning_from_home_assistant_is_found(message):

@@ -211,18 +211,28 @@ def _resolve_battery_mode_targets(
             all_device_ids.add(entity.device_id)
 
     coordinators = _loaded_coordinators(hass)
-    return [
-        row
-        for device_id in all_device_ids
-        if (row := _battery_mode_row(dev_reg.async_get(device_id), coordinators))
-    ]
+    rows = []
+    for device_id in all_device_ids:
+        device = dev_reg.async_get(device_id, include_composite_devices=False)
+        composite = device is None
+        if composite:
+            device = dev_reg.async_get(device_id)
+        if row := _battery_mode_row(device, coordinators, composite):
+            rows.append(row)
+    return rows
 
 
 def _battery_mode_row(
-    device, coordinators: dict
+    device, coordinators: dict, composite: bool = False
 ) -> tuple[ConfigEntry, HyxiDataUpdateCoordinator, str] | None:
     """Map one device to (entry, coordinator, serial), or None if it is not
-    a HYXI inverter this integration is currently polling."""
+    a HYXI inverter this integration is currently polling.
+
+    A device belongs to one config entry. The exception is the composite
+    device Home Assistant restores for a device ID saved before devices were
+    split per entry; it spans the former entries, and the one that can
+    control the battery is preferred.
+    """
     if device is None:
         return None
     serial = next(
@@ -230,10 +240,23 @@ def _battery_mode_row(
     )
     if serial is None:
         return None
-    coordinator = coordinators.get(device.config_entry_id)
-    if coordinator is None or serial not in (coordinator.data or {}):
-        return None
-    return coordinator.entry, coordinator, serial
+    entry_ids = device.config_entries if composite else (device.config_entry_id,)
+    rows = [
+        (coordinator.entry, coordinator, serial)
+        for entry_id in entry_ids
+        if (coordinator := coordinators.get(entry_id)) is not None
+        and serial in (coordinator.data or {})
+    ]
+    return next(
+        (
+            row
+            for row in rows
+            if is_control_capable_device_type(
+                row[0], device_type_of(row[1].data[serial])
+            )
+        ),
+        rows[0] if rows else None,
+    )
 
 
 def _loaded_coordinators(
