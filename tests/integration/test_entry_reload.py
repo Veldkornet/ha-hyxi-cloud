@@ -6,56 +6,19 @@ once and the entry has no update listener (Home Assistant deprecates the two
 together).
 """
 
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import patch
 
 import pytest
 from homeassistant.core import HomeAssistant
 
-import custom_components.hyxi_cloud as integration
 from custom_components.hyxi_cloud.const import CONF_ACCESS_KEY, CONF_SECRET_KEY
-from tests.integration.entries import cloud_entry, serve_devices
-
-HYBRID = {
-    "device_name": "Inverter",
-    "model": "HYX-H10K-HT",
-    "device_type_code": "HYBRID_INVERTER",
-    "metrics": {"batSoc": "50"},
-}
-
-
-@pytest.fixture
-def client():
-    """The mocked HyxiApiClient the entry gets."""
-    with patch("custom_components.hyxi_cloud.HyxiApiClient") as client_class:
-        mock_client = AsyncMock()
-        mock_client.compute_derived_metrics = MagicMock(return_value={})
-        mock_client.list_subscriptions.return_value = []
-        client_class.return_value = mock_client
-        yield mock_client
-
-
-@pytest.fixture
-def unloads():
-    """Counts the entry's unloads, which is once per reload."""
-    with patch(
-        "custom_components.hyxi_cloud.async_unload_entry",
-        wraps=integration.async_unload_entry,
-    ) as unload:
-        yield unload
-
-
-async def _set_up_entry(hass: HomeAssistant, client):
-    entry = cloud_entry(hass)
-    serve_devices(client, {"SN_HYB": HYBRID})
-    assert await hass.config_entries.async_setup(entry.entry_id)
-    await hass.async_block_till_done()
-    return entry
+from tests.integration.entries import set_up_cloud_entry
 
 
 @pytest.mark.asyncio
 async def test_the_entry_has_no_update_listener(hass: HomeAssistant, client):
     """A listener next to the flows' own reloads can reload twice."""
-    entry = await _set_up_entry(hass, client)
+    entry = await set_up_cloud_entry(hass, client)
 
     assert entry.update_listeners == []
 
@@ -66,7 +29,7 @@ async def test_changed_options_reload_the_entry_once(
 ):
     """Saving different options in the options flow applies them by
     reloading the entry, once."""
-    entry = await _set_up_entry(hass, client)
+    entry = await set_up_cloud_entry(hass, client)
     form = await hass.config_entries.options.async_init(entry.entry_id)
 
     await hass.config_entries.options.async_configure(
@@ -83,7 +46,7 @@ async def test_unchanged_options_do_not_reload_the_entry(
     hass: HomeAssistant, client, unloads
 ):
     """Saving the options form as it was leaves the entry running."""
-    entry = await _set_up_entry(hass, client)
+    entry = await set_up_cloud_entry(hass, client)
     form = await hass.config_entries.options.async_init(entry.entry_id)
     await hass.config_entries.options.async_configure(
         form["flow_id"], form["data_schema"]({"update_interval": 15})
@@ -103,7 +66,7 @@ async def test_unchanged_options_do_not_reload_the_entry(
 @pytest.mark.asyncio
 async def test_reauth_reloads_the_entry_once(hass: HomeAssistant, client, unloads):
     """New keys from a reauth are applied by one reload, not two."""
-    entry = await _set_up_entry(hass, client)
+    entry = await set_up_cloud_entry(hass, client)
     result = await entry.start_reauth_flow(hass)
 
     with patch(
