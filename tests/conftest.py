@@ -136,3 +136,12 @@ def create_task(coro, eager_start: bool = True) -> asyncio.Task:
     """Start a task as HomeAssistant.async_create_task does: eagerly, unless
     asked not to."""
     return asyncio.get_running_loop().create_task(coro, eager_start=eager_start)
+
+
+if os.environ.get("HYXI_INTEGRATION_TEST") != "1":
+
+    @pytest.fixture(autouse=True)
+    def fail_on_log_exception():
+        """Shadow pytest-homeassistant's autouse fixture of the same name,
+        which patches a function in homeassistant.util.logging. The unit tests
+        stub that module, so there is nothing to patch."""

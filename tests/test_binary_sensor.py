@@ -371,40 +371,40 @@ def test_device_alarm_sensor_no_parent_sn(mock_coordinator, mock_entry):
     ],
 )
 def test_connectivity_sensor_freshness_labels(
-    mock_coordinator, mock_entry, last_success_offset, expected_label, monkeypatch
+    mock_coordinator, mock_entry, last_success_offset, expected_label
 ):
     """Test data freshness labels in different scenarios."""
     sensor = bs_mod.HyxiConnectivitySensor(mock_coordinator, mock_entry)
     now_val = datetime(2026, 3, 11, 12, 0, 0, tzinfo=UTC)
 
-    # Directly override the attributes on the mock object the component is using via monkeypatch
-    monkeypatch.setattr(bs_mod.dt_util, "utcnow", lambda: now_val)
-    monkeypatch.setattr(
-        bs_mod.dt_util,
-        "parse_datetime",
-        lambda s: datetime.fromisoformat(s.replace("Z", "+00:00")) if s else None,
-    )
+    # patch.object, not monkeypatch: the target is a MagicMock, whose children
+    # monkeypatch can't restore.
+    with (
+        patch.object(bs_mod.dt_util, "utcnow", lambda: now_val),
+        patch.object(
+            bs_mod.dt_util,
+            "parse_datetime",
+            lambda s: datetime.fromisoformat(s.replace("Z", "+00:00")) if s else None,
+        ),
+    ):
+        mock_coordinator.hyxi_metadata["last_success"] = (
+            now_val - timedelta(seconds=last_success_offset)
+        ).isoformat()
+        assert sensor.extra_state_attributes["data_freshness"] == expected_label
 
-    mock_coordinator.hyxi_metadata["last_success"] = (
-        now_val - timedelta(seconds=last_success_offset)
-    ).isoformat()
-    assert sensor.extra_state_attributes["data_freshness"] == expected_label
-
-    # 4. Unknown (No data)
-    mock_coordinator.hyxi_metadata["last_success"] = None
-    assert sensor.extra_state_attributes["data_freshness"] == "Unknown"
+        # 4. Unknown (No data)
+        mock_coordinator.hyxi_metadata["last_success"] = None
+        assert sensor.extra_state_attributes["data_freshness"] == "Unknown"
 
 
-def test_connectivity_sensor_freshness_unparseable_string(
-    mock_coordinator, mock_entry, monkeypatch
-):
+def test_connectivity_sensor_freshness_unparseable_string(mock_coordinator, mock_entry):
     """Test an unparseable last_success string (parse_datetime returns None)
     falls back to 'Unknown' rather than raising."""
     sensor = bs_mod.HyxiConnectivitySensor(mock_coordinator, mock_entry)
-    monkeypatch.setattr(bs_mod.dt_util, "parse_datetime", lambda s: None)
 
     mock_coordinator.hyxi_metadata["last_success"] = "not-a-real-timestamp"
-    assert sensor.extra_state_attributes["data_freshness"] == "Unknown"
+    with patch.object(bs_mod.dt_util, "parse_datetime", lambda s: None):
+        assert sensor.extra_state_attributes["data_freshness"] == "Unknown"
 
 
 def test_hyxi_alarm_sensor_missing_metric(mock_coordinator):
