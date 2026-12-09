@@ -62,7 +62,6 @@
           - "benchmarks/**/*"
           - ".agent/**/*"   # AI agent workflow instructions
           - ".agents/**/*"
-          - ".jules/**/*"
           - ".vscode/tasks.json"
           - ".pre-commit-config.yaml"
           - ".coderabbit.yaml"
