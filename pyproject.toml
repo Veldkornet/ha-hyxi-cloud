@@ -56,6 +56,13 @@ test = [
     "ha-hyxi-cloud[modbus]",
 ]
 
+[tool.uv]
+# orjson has unpatched vulnerabilities and no fixed release. Home Assistant
+# installs meteorjson-orjson, which redirects every `import orjson` to the
+# patched meteorjson fork, so orjson itself is never loaded. Remove this when
+# Home Assistant drops meteorjson-orjson: nothing would provide orjson then.
+exclude-dependencies = ["orjson"]
+
 [tool.ruff]
 target-version = "py314"
 line-length = 88
