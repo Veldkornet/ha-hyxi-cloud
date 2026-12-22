@@ -21,3 +21,12 @@ reason = "orjson use-after-free in loads(); dev-only transitive dependency, no f
 id = "PYSEC-2026-4406"
 ignoreUntil = 2027-01-12
 reason = "orjson heap overflow in dumps() on nested arrays; dev-only transitive dependency, no fix released"
+
+# pillow is only a transitive dependency of the test extra
+# (pytest-homeassistant -> homeassistant) and never ships with the integration.
+# Remove the entry once pillow has a fixed release and uv.lock uses it.
+
+[[IgnoredVulns]]
+id = "GHSA-rr9w-vmjp-9cg9"
+ignoreUntil = 2027-01-12
+reason = "Pillow ImageMath crash on integer division; dev-only transitive dependency, no fix released"
