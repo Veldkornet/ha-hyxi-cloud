@@ -132,7 +132,20 @@ jobs:
         run: |
           python3 scripts/sync_versions.py
 
+      - name: 🛡️ Check the release isn't older than main
+        # A release for an older line (a hotfix published after a newer
+        # release) still gets its zip above, but must not lower the version
+        # on main.
+        id: version-guard
+        run: |
+          git fetch --depth=1 origin main
+          git show FETCH_HEAD:custom_components/hyxi_cloud/manifest.json |
+            python3 scripts/check_release_version.py "$CLEAN_VERSION" >> "$GITHUB_OUTPUT"
+
       - name: 🔀 Create Pull Request for Version Bump
+        # main carries stable version numbers only. A pre-release's zip has
+        # its own version, injected above.
+        if: ${{ !github.event.release.prerelease && steps.version-guard.outputs.bump == 'true' }}
         uses: peter-evans/create-pull-request@197560e40247a4a511e4a792e6dbcfbcabd37b03 # v8.1.4
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
