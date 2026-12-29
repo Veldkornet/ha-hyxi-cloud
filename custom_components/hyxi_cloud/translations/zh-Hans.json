@@ -891,6 +891,9 @@
       "em_night_mode": {
         "name": "夜间模式"
       },
+      "em_sleep_when_idle": {
+        "name": "空闲时休眠"
+      },
       "em_export_limiting": {
         "name": "输出限制"
       },
@@ -943,6 +946,12 @@
       },
       "power_off": {
         "name": "关机"
+      },
+      "sleep": {
+        "name": "休眠"
+      },
+      "wake_up": {
+        "name": "唤醒"
       },
       "restart": {
         "name": "重启"

@@ -891,6 +891,9 @@
       "em_night_mode": {
         "name": "Yötila"
       },
+      "em_sleep_when_idle": {
+        "name": "Lepotila joutilaana"
+      },
       "em_export_limiting": {
         "name": "Vientirajoitus"
       },
@@ -943,6 +946,12 @@
       },
       "power_off": {
         "name": "Sammuta"
+      },
+      "sleep": {
+        "name": "Aseta lepotilaan"
+      },
+      "wake_up": {
+        "name": "Herätä"
       },
       "restart": {
         "name": "Käynnistä uudelleen"

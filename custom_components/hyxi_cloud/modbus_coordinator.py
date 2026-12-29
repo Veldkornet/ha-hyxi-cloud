@@ -12,15 +12,20 @@ from __future__ import annotations
 
 import logging
 from datetime import timedelta
+from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.update_coordinator import UpdateFailed
 from homeassistant.util import dt as dt_util
 
-from .const import DEFAULT_MODBUS_INTERVAL
+from .const import (
+    DATA_HALO_ASLEEP,
+    DATA_HALO_IDLE_PENDING,
+    DEFAULT_MODBUS_INTERVAL,
+)
 from .coordinator import HyxiDataUpdateCoordinator
-from .modbus.client import ModbusClient
+from .modbus.client import HyxiModbusClient, ModbusClient
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -51,11 +56,37 @@ class HyxiModbusCoordinator(HyxiDataUpdateCoordinator):
         self.push_status = "unavailable"
         self.alarm_push_status = "unavailable"
 
+        # A HALO's sleep is kept in the entry data, so a restart doesn't lose
+        # that it must be woken before a command.
+        if isinstance(client, HyxiModbusClient):
+            client.asleep = entry.data.get(DATA_HALO_ASLEEP) is True
+            client.idle_pending = entry.data.get(DATA_HALO_IDLE_PENDING) is True
+            client.on_sleep_change = self._note_sleep_change
+
         _LOGGER.debug(
             "Modbus coordinator for entry %s polling every %ss",
             entry.title,
             seconds,
         )
+
+    def _note_sleep_change(self) -> None:
+        """Save the client's sleep state, and while it sleeps have the
+        controllers forget a mode the device is no longer running."""
+        client: Any = self.client
+        self.hass.config_entries.async_update_entry(
+            self.entry,
+            data={
+                **self.entry.data,
+                DATA_HALO_ASLEEP: client.asleep,
+                DATA_HALO_IDLE_PENDING: client.idle_pending,
+            },
+        )
+        if not client.asleep:
+            return
+        for controller in self.protection_controllers.values():
+            controller.note_slept()
+        if self.engine is not None:
+            self.engine.note_slept()
 
     async def _async_update_data(self):
         """Read every register block and publish the result."""

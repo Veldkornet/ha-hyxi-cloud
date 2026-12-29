@@ -891,6 +891,9 @@
       "em_night_mode": {
         "name": "Éjszakai Mód"
       },
+      "em_sleep_when_idle": {
+        "name": "Altatás tétlenségkor"
+      },
       "em_export_limiting": {
         "name": "Export Korlátozás"
       },
@@ -943,6 +946,12 @@
       },
       "power_off": {
         "name": "Kikapcsolás"
+      },
+      "sleep": {
+        "name": "Altatás"
+      },
+      "wake_up": {
+        "name": "Ébresztés"
       },
       "restart": {
         "name": "Újraindítás"

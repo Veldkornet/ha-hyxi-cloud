@@ -891,6 +891,9 @@
       "em_night_mode": {
         "name": "Nattläge"
       },
+      "em_sleep_when_idle": {
+        "name": "Viloläge vid inaktivitet"
+      },
       "em_export_limiting": {
         "name": "Exportbegränsning"
       },
@@ -943,6 +946,12 @@
       },
       "power_off": {
         "name": "Slå av"
+      },
+      "sleep": {
+        "name": "Försätt i viloläge"
+      },
+      "wake_up": {
+        "name": "Väck"
       },
       "restart": {
         "name": "Starta om"

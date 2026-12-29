@@ -891,6 +891,9 @@
       "em_night_mode": {
         "name": "Nachtmodus"
       },
+      "em_sleep_when_idle": {
+        "name": "Slaapstand bij inactiviteit"
+      },
       "em_export_limiting": {
         "name": "Exportbeperking"
       },
@@ -943,6 +946,12 @@
       },
       "power_off": {
         "name": "Uitschakelen"
+      },
+      "sleep": {
+        "name": "In slaapstand zetten"
+      },
+      "wake_up": {
+        "name": "Wekken"
       },
       "restart": {
         "name": "Herstarten"

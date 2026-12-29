@@ -891,6 +891,9 @@
       "em_night_mode": {
         "name": "Modalità Notturna"
       },
+      "em_sleep_when_idle": {
+        "name": "Sospendi se inattivo"
+      },
       "em_export_limiting": {
         "name": "Limitazione Esportazione"
       },
@@ -943,6 +946,12 @@
       },
       "power_off": {
         "name": "Spegni"
+      },
+      "sleep": {
+        "name": "Sospendi"
+      },
+      "wake_up": {
+        "name": "Riattiva"
       },
       "restart": {
         "name": "Riavvia"

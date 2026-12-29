@@ -26,10 +26,12 @@ Provenance and the list of what is still unverified: docs/modbus-provenance.md.
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import logging
 import math
 import time
+from collections.abc import Callable
 from typing import Any, Protocol, runtime_checkable
 
 from hyxi_cloud_api import HyxiApiClient
@@ -54,6 +56,7 @@ from .registers import (
     HaloGrid,
     HaloIdentity,
     HaloSettings,
+    HaloSleepCommand,
     HaloStatus,
     HaloWorkModeSetting,
 )
@@ -114,6 +117,19 @@ VPP_IDLE = 0
 VPP_CHARGE = 1
 VPP_DISCHARGE = 2
 VPP_SELF_USE = 3
+
+# Sleep command, register 4021. A woken device takes about WAKE_SECONDS to act
+# on anything else, and is woken up to WAKE_ATTEMPTS times until it reports
+# another work state than standby. For SLEEP_SETTLE_SECONDS after a sleep command it may still
+# report another work state than standby (register 4101).
+SLEEP_COMMAND = 3
+WAKE_COMMAND = 1
+WAKE_SECONDS = 10
+WAKE_ATTEMPTS = 2
+SLEEP_SETTLE_SECONDS = 60
+WORK_STATE_STANDBY = 1
+
+NOT_AWAKE = "the battery did not report awake after a wake-up command"
 
 # Work mode setting, register 4024, keyed by the name set_work_mode takes.
 # 21 (custom discharge) is left out: it draws its power from a TOU slot
@@ -242,6 +258,7 @@ class HyxiModbusClient:
         self.dispatch = HaloDispatchState(unit)
         self.settings = HaloSettings(unit)
         self.work_mode_setting = HaloWorkModeSetting(unit)
+        self.sleep_command = HaloSleepCommand(unit)
 
         self._components: dict[type[Component], Component] = {
             HaloStatus: self.status,
@@ -265,6 +282,18 @@ class HyxiModbusClient:
         # When that read started; published as "_dispatch_read_at" for the
         # dispatch switch.
         self._dispatch_read_at: float | None = None
+        # Whether this integration has put the device to sleep, whether an
+        # idle command skipped meanwhile is still owed to it, and who to tell
+        # when either changes.
+        self.asleep = False
+        self.idle_pending = False
+        self.on_sleep_change: Callable[[], None] | None = None
+        self._slept_at = -math.inf
+        # Since when the device has been awake and told to idle, None if it
+        # isn't.
+        self.idle_since: float | None = None
+        # Keeps commands in order while one waits for the device to wake.
+        self._command_lock = asyncio.Lock()
 
     @property
     def dispatch_on(self) -> bool | None:
@@ -421,8 +450,66 @@ class HyxiModbusClient:
                 ", ".join(failed),
             )
 
+        # A failed status block leaves an earlier poll's work state behind.
+        if HaloStatus.__name__ not in failed:
+            await self._check_woken()
         await self._read_dispatch_state()
         return {self.serial_number: self._build_device()}
+
+    def _set_sleep_state(
+        self, *, asleep: bool | None = None, idle_pending: bool | None = None
+    ) -> None:
+        """Change what is given of the sleep state, and report a change."""
+        asleep = self.asleep if asleep is None else asleep
+        idle_pending = self.idle_pending if idle_pending is None else idle_pending
+        if (asleep, idle_pending) == (self.asleep, self.idle_pending):
+            return
+        woken = self.asleep and not asleep
+        self.asleep = asleep
+        self.idle_pending = idle_pending
+        if woken:
+            # A woken device starts a new spell of idling.
+            self.idle_since = None
+            self._note_idle()
+        if self.on_sleep_change is not None:
+            self.on_sleep_change()
+
+    def _note_idle(self) -> None:
+        """Keep idle_since in step with what 4146-4147 are known to hold."""
+        if not (self._vpp_on and self._vpp_dispatch_mode == VPP_IDLE):
+            self.idle_since = None
+        elif self.idle_since is None:
+            self.idle_since = time.monotonic()
+
+    def _reports_awake(self) -> bool:
+        """Whether the last status read shows the device out of standby."""
+        return self.status.work_state not in (None, WORK_STATE_STANDBY)
+
+    async def _check_woken(self) -> None:
+        """Notice a sleeping device woken by something else, such as the app,
+        and send it any idle command it is still owed."""
+        # A command in progress may be waiting out a wake: leave this to the
+        # next poll rather than hold up this one.
+        if not (self.asleep or self.idle_pending) or self._command_lock.locked():
+            return
+        async with self._command_lock:
+            if self.asleep:
+                if (
+                    time.monotonic() - self._slept_at < SLEEP_SETTLE_SECONDS
+                    or not self._reports_awake()
+                ):
+                    return
+                _LOGGER.info("Modbus: the device is awake again")
+                self._set_sleep_state(asleep=False)
+            try:
+                await self._send_pending_idle()
+            except self.ControlError as err:
+                _LOGGER.warning("Modbus: could not idle the woken device: %s", err)
+
+    async def _send_pending_idle(self) -> None:
+        if self.idle_pending:
+            await self._write_vpp_block(VPP_IDLE, None)
+            self._set_sleep_state(idle_pending=False)
 
     async def _read_dispatch_state(self) -> None:
         """Read 4146-4147 for the dispatch switch and the VPP Mode sensor.
@@ -452,6 +539,7 @@ class HyxiModbusClient:
         self._dispatch_read_at = started
         self._vpp_on = _enabled_when(self.dispatch.vpp_enable, enabled_value=1)
         self._vpp_dispatch_mode = self.dispatch.vpp_mode
+        self._note_idle()
 
     def _note_vpp_written(self, enabled: bool, mode: int | None = None) -> None:
         """Record a write of 4146, and of 4147 when `mode` is given."""
@@ -459,6 +547,7 @@ class HyxiModbusClient:
         if mode is not None:
             self._vpp_dispatch_mode = mode
         self._vpp_written_at = time.monotonic()
+        self._note_idle()
 
     def _vpp_mode_state(self) -> int | str | None:
         """The VPP Mode sensor's state: "off" while dispatch is disabled --
@@ -620,6 +709,16 @@ class HyxiModbusClient:
     # --- Control surface, matching HyxiApiClient method for method ---------
 
     async def _write_vpp(self, mode: int, watts: int | None = None) -> dict:
+        """Send a VPP mode, waking a sleeping device first. Idle is what a
+        sleeping battery does already, so it doesn't wake one."""
+        async with self._command_lock:
+            if self.asleep and mode == VPP_IDLE:
+                self._set_sleep_state(idle_pending=True)
+                return {"code": "0", "msg": "ok"}
+            await self._wake_for_command()
+            return await self._write_vpp_block(mode, watts)
+
+    async def _write_vpp_block(self, mode: int, watts: int | None) -> dict:
         """Drive the VPP dispatch block, enabling it first.
 
         Register 4147 is only consulted while 4146 enables dispatch mode 2,
@@ -685,10 +784,57 @@ class HyxiModbusClient:
         mode (4147) was last set -- the mode buttons already do this
         implicitly, so this is mostly a way back from "off".
         """
-        await self._write_setting(
-            "vpp_enable", 1 if enabled else 0, 4146, self.dispatch
-        )
-        self._note_vpp_written(enabled)
+        async with self._command_lock:
+            await self._wake_for_command()
+            await self._write_setting(
+                "vpp_enable", 1 if enabled else 0, 4146, self.dispatch
+            )
+            self._note_vpp_written(enabled)
+
+    async def sleep(self, device_sn: str) -> None:
+        """Put the device to sleep (register 4021)."""
+        _LOGGER.debug("Modbus: sleep %s", _mask(device_sn))
+        async with self._command_lock:
+            await self._write_setting(
+                "command", SLEEP_COMMAND, 4021, self.sleep_command
+            )
+            self._slept_at = time.monotonic()
+            self._set_sleep_state(asleep=True, idle_pending=False)
+
+    async def wake_up(self, device_sn: str) -> None:
+        """Wake a sleeping device (register 4021)."""
+        _LOGGER.debug("Modbus: wake up %s", _mask(device_sn))
+        async with self._command_lock:
+            if not await self._wake():
+                raise self.ControlError(NOT_AWAKE)
+            await self._send_pending_idle()
+
+    async def _wake(self) -> bool:
+        """Wake the device and wait until it acts on commands again. False if
+        it still doesn't report awake; it then stays marked asleep, so the
+        next command wakes it again."""
+        for _ in range(WAKE_ATTEMPTS):
+            await self._write_setting("command", WAKE_COMMAND, 4021, self.sleep_command)
+            await asyncio.sleep(WAKE_SECONDS)
+            try:
+                await self.status.async_update()
+            except Exception as err:  # pylint: disable=broad-exception-caught
+                _LOGGER.debug("Modbus: status unreadable after waking: %s", err)
+                continue
+            if self._reports_awake():
+                self._set_sleep_state(asleep=False)
+                return True
+        _LOGGER.warning("Modbus: %s", NOT_AWAKE)
+        return False
+
+    async def _wake_for_command(self) -> None:
+        """Wake a sleeping device ahead of a command that needs it awake. One
+        that doesn't report awake is still sent the command; it stays marked
+        asleep, so that the controllers send their mode again."""
+        if self.asleep:
+            await self._wake()
+        # The command about to be sent replaces any idle still owed.
+        self._set_sleep_state(idle_pending=False)
 
     async def set_work_mode(self, mode: str) -> None:
         """Select the work mode the device runs on its own (register 4024).
@@ -698,9 +844,13 @@ class HyxiModbusClient:
         not be told apart from no write at all.
         """
         register_value = WORK_MODES[mode]
-        await self._write_setting("vpp_enable", 0, 4146, self.dispatch)
-        self._note_vpp_written(False)
-        await self._write_setting("mode", register_value, 4024, self.work_mode_setting)
+        async with self._command_lock:
+            await self._wake_for_command()
+            await self._write_setting("vpp_enable", 0, 4146, self.dispatch)
+            self._note_vpp_written(False)
+            await self._write_setting(
+                "mode", register_value, 4024, self.work_mode_setting
+            )
 
     async def set_peak_shaving(self, device_sn: str, action: str) -> dict:
         """Limit or release export.

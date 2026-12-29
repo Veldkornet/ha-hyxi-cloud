@@ -891,6 +891,9 @@
       "em_night_mode": {
         "name": "Gece Modu"
       },
+      "em_sleep_when_idle": {
+        "name": "Boştayken Uyu"
+      },
       "em_export_limiting": {
         "name": "İhracat Sınırlaması"
       },
@@ -943,6 +946,12 @@
       },
       "power_off": {
         "name": "Gücü Kapat"
+      },
+      "sleep": {
+        "name": "Uykuya Al"
+      },
+      "wake_up": {
+        "name": "Uyandır"
       },
       "restart": {
         "name": "Yeniden Başlat"

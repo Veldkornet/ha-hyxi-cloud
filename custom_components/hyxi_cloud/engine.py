@@ -24,7 +24,7 @@ from collections import deque
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import timedelta
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from homeassistant.components import persistent_notification
 from homeassistant.const import ATTR_UNIT_OF_MEASUREMENT, UnitOfPower
@@ -62,12 +62,17 @@ from .control import (
     RUN_TIMEOUT,
     CoalescingRunner,
     NotForwardedPause,
+    is_asleep,
 )
 
 if TYPE_CHECKING:
     from .coordinator import HyxiDataUpdateCoordinator
 
 _LOGGER = logging.getLogger(__name__)
+
+# How long the battery stays idle, with "Sleep when idle" on, before the EM puts
+# it to sleep.
+SLEEP_AFTER_IDLE_SECONDS = 600
 
 # The EM stops acting on the coordinator's data once its last good poll is
 # this many poll intervals old, and at least STALE_MIN_AGE.
@@ -583,6 +588,19 @@ class EnergyManagerEngine:
         if controller := self._get_protection_controller():
             controller.note_manual_mode(mode, seq=seq)
 
+    def note_slept(self) -> None:
+        """The device was put to sleep: unless it was idling, the tracked mode
+        no longer runs, so the next decision has to send one again."""
+        if self._current_mode != "idle":
+            self._current_mode = None
+            self._current_mode_trace_id = None
+
+    def _forget_if_asleep(self) -> None:
+        """Stop tracking a mode just sent to a battery that didn't wake, so it
+        is sent again."""
+        if is_asleep(self._coordinator.client):
+            self.note_slept()
+
     def note_protection_mode(self, mode: str) -> None:
         """Battery protection sent `mode` itself: track it as the current
         mode, so decisions start from what the battery is actually doing."""
@@ -590,6 +608,7 @@ class EnergyManagerEngine:
             return
         self._current_mode = mode
         self._current_mode_trace_id = None
+        self._forget_if_asleep()
         self._notify_sensors()
 
     def _should_return_to_self_consume(self) -> bool:
@@ -793,6 +812,7 @@ class EnergyManagerEngine:
 
             # Notify protection controller about the mode change
             self._notify_protection(mode, seq)
+            self._forget_if_asleep()
 
             return True
 
@@ -892,8 +912,8 @@ class EnergyManagerEngine:
 
             # Notify protection controller about the mode change
             self._notify_protection(direction, seq)
+            self._forget_if_asleep()
             self._notify_sensors()
-
             return True
 
         except HyxiApiClient.ControlNotForwardedError as err:
@@ -1635,6 +1655,33 @@ class EnergyManagerEngine:
         if self._check_stale():
             return
         await self._async_decide_or_fall_back()
+        await self._sleep_if_idle()
+
+    async def _sleep_if_idle(self) -> None:
+        """Put a battery that has been idle long enough to sleep, if "Sleep
+        when idle" is on. The client wakes it for the next mode that needs
+        it."""
+        if self.dry_run or self._current_mode != "idle":
+            return
+        entity_id = self._find_entity_id("switch", "em_sleep_when_idle")
+        if not entity_id or not self._get_ha_state_bool(entity_id, False):
+            return
+        client: Any = self._coordinator.client
+        # The client's idle time also covers commands sent past the EM.
+        if (
+            client.asleep
+            or client.idle_since is None
+            or time.monotonic() - client.idle_since < SLEEP_AFTER_IDLE_SECONDS
+        ):
+            return
+        try:
+            await client.sleep(self._sn)
+        except HyxiApiClient.ControlError as err:
+            _LOGGER.warning("EM: Failed to put %s to sleep: %s", mask_sn(self._sn), err)
+            return
+        self._last_action = "sleep"
+        _LOGGER.info("EM: %s idle, put to sleep", mask_sn(self._sn))
+        self._notify_sensors()
 
     async def _async_decide_or_fall_back(self) -> None:
         """Make a decision; on any failure, fall back to self_consume."""

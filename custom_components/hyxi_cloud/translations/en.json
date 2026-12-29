@@ -894,6 +894,9 @@
       "em_night_mode": {
         "name": "Night Mode"
       },
+      "em_sleep_when_idle": {
+        "name": "Sleep When Idle"
+      },
       "em_export_limiting": {
         "name": "Export Limiting"
       }
@@ -943,6 +946,12 @@
       },
       "power_off": {
         "name": "Power Off"
+      },
+      "sleep": {
+        "name": "Sleep"
+      },
+      "wake_up": {
+        "name": "Wake Up"
       },
       "restart": {
         "name": "Restart"

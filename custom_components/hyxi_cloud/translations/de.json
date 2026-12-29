@@ -891,6 +891,9 @@
       "em_night_mode": {
         "name": "Nachtmodus"
       },
+      "em_sleep_when_idle": {
+        "name": "Ruhemodus bei Leerlauf"
+      },
       "em_export_limiting": {
         "name": "Einspeisebegrenzung"
       },
@@ -943,6 +946,12 @@
       },
       "power_off": {
         "name": "Ausschalten"
+      },
+      "sleep": {
+        "name": "In Ruhemodus versetzen"
+      },
+      "wake_up": {
+        "name": "Aufwecken"
       },
       "restart": {
         "name": "Neu starten"

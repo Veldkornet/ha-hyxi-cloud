@@ -21,6 +21,7 @@ from .const import (
     CONF_EM_INVERTER_SN,
     DOMAIN,
     detect_phase_type,
+    device_type_of,
     device_unique_id,
     get_raw_device_code,
     is_battery_control_enabled,
@@ -158,6 +159,14 @@ def _build_em_switches(entry: ConfigEntry, coordinator) -> list[SwitchEntity]:
     entities.append(
         EMToggleSwitch(coordinator, em_sn, EMToggleDef("night_mode"), em_device=True)
     )
+    # Sleep when idle — HALO over Modbus only (register 4021)
+    em_dev_data = coordinator.data.get(em_sn, {})
+    if is_modbus_entry(entry) and device_type_of(em_dev_data) == "micro_ess":
+        entities.append(
+            EMToggleSwitch(
+                coordinator, em_sn, EMToggleDef("sleep_when_idle"), em_device=True
+            )
+        )
     entities.append(
         EMToggleSwitch(
             coordinator,
@@ -168,7 +177,6 @@ def _build_em_switches(entry: ConfigEntry, coordinator) -> list[SwitchEntity]:
     )
 
     # Export limiting — single-phase only (uses peak shaving controlId 1021)
-    em_dev_data = coordinator.data.get(em_sn, {})
     em_phase = detect_phase_type(em_dev_data)
     if em_phase == "single_phase":
         entities.append(
@@ -499,6 +507,7 @@ class EMToggleSwitch(SwitchEntity, RestoreEntity):
         "grid_charge_allowed": "mdi:transmission-tower-import",
         "enabled": "mdi:robot",
         "night_mode": "mdi:weather-night",
+        "sleep_when_idle": "mdi:sleep",
         "high_load_battery_assist": "mdi:flash-alert-outline",
         "export_limiting": "mdi:transmission-tower-off",
     }

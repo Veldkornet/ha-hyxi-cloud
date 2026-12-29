@@ -71,6 +71,8 @@ PEAK_SHAVING_ICONS: dict[str, str] = {
 POWER_COMMAND_ICONS: dict[str, str] = {
     "power_on": "mdi:power",
     "power_off": "mdi:power-off",
+    "sleep": "mdi:sleep",
+    "wake_up": "mdi:sleep-off",
     "restart": "mdi:restart",
 }
 
@@ -98,12 +100,24 @@ def _power_command_buttons(
     coordinator, sn: str, dev_data: dict
 ) -> list[HyxiPowerCommandButton]:
     """Power on/off/restart -- register 3002, Hybrid Modbus only. HALO's
-    document has no equivalent write register (see HaloSettings' own
-    docstring), and the cloud API has no power_command controlId either."""
+    document has no equivalent write register (see _sleep_buttons for what
+    it does get), and the cloud API has no power_command controlId
+    either."""
     return [
         HyxiPowerCommandButton(coordinator, sn, dev_data, "power_on"),
         HyxiPowerCommandButton(coordinator, sn, dev_data, "power_off"),
         HyxiPowerCommandButton(coordinator, sn, dev_data, "restart"),
+    ]
+
+
+def _sleep_buttons(
+    coordinator, sn: str, dev_data: dict
+) -> list[HyxiPowerCommandButton]:
+    """Sleep and wake up -- register 4021, HALO Modbus only. Opt-in: the
+    register is not in HYXI's document for this device."""
+    return [
+        HyxiPowerCommandButton(coordinator, sn, dev_data, action, enabled_default=False)
+        for action in ("sleep", "wake_up")
     ]
 
 
@@ -191,6 +205,7 @@ def _build_device_buttons(
             entities.extend(_power_command_buttons(coordinator, sn, dev_data))
         elif device_type == "micro_ess":
             entities.extend(_work_mode_buttons(coordinator, sn, dev_data))
+            entities.extend(_sleep_buttons(coordinator, sn, dev_data))
         return entities
 
     phase = detect_phase_type(dev_data)
@@ -401,18 +416,26 @@ class HyxiPeakShavingButton(
 class HyxiPowerCommandButton(
     CoordinatorEntity["HyxiDataUpdateCoordinator"], ButtonEntity
 ):
-    """Button to send a power on/off/restart command (Hybrid Modbus, write-
-    only, register 3002).
+    """Button to send a write-only power command over Modbus: power on/off/
+    restart (Hybrid, register 3002) or sleep/wake up (HALO, register 4021).
 
-    Three separate buttons rather than one number entity with values 1-3:
-    one of those values restarts the inverter, and a slider a click away
-    from that is a worse interface than three individually-named,
-    individually-confirmable buttons for the same three actions.
+    Separate buttons rather than one number entity: register 3002 takes
+    values 1-3, one of which restarts the inverter, and a slider a click
+    away from that is a worse interface than individually-named,
+    individually-confirmable buttons.
     """
 
     _attr_has_entity_name = True
 
-    def __init__(self, coordinator, sn: str, dev_data: dict, action: str) -> None:
+    def __init__(
+        self,
+        coordinator,
+        sn: str,
+        dev_data: dict,
+        action: str,
+        *,
+        enabled_default: bool = True,
+    ) -> None:
         """Initialize the power command button."""
         super().__init__(coordinator)
         self._sn = sn
@@ -420,6 +443,7 @@ class HyxiPowerCommandButton(
         self._attr_unique_id = device_unique_id(coordinator.entry, sn, action)
         self._attr_translation_key = action
         self._attr_icon = POWER_COMMAND_ICONS.get(action, "mdi:power")
+        self._attr_entity_registry_enabled_default = enabled_default
         self._attr_device_info = device_info(sn, dev_data)
 
     async def async_press(self) -> None:

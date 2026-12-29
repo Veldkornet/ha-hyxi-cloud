@@ -155,6 +155,12 @@ def _get_power_value(hass: HomeAssistant, coordinator, sn: str, direction: str) 
     return 100
 
 
+def is_asleep(client) -> bool:
+    """Whether the client's battery is asleep, or didn't report awake when it
+    was last woken. A mode other than idle isn't running on it."""
+    return getattr(client, "asleep", False) is True
+
+
 def engine_for(coordinator, serial: str):
     """The Energy Manager engine for `serial`, or None when there is no
     engine or it manages a different inverter."""

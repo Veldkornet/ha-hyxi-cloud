@@ -8,8 +8,9 @@ the device correctly.
 """
 
 import asyncio
+import math
 import time
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from homeassistant.config_entries import ConfigEntryState
@@ -18,7 +19,11 @@ from homeassistant.helpers import entity_registry as er
 from modbus_connection import IllegalDataAddressError, ModbusTimeoutError
 from modbus_connection.pytest_plugin import MockModbusConnection
 
-from custom_components.hyxi_cloud.const import DOMAIN, MODBUS_FAMILY_SIGNATURES
+from custom_components.hyxi_cloud.const import (
+    DATA_HALO_ASLEEP,
+    DOMAIN,
+    MODBUS_FAMILY_SIGNATURES,
+)
 from custom_components.hyxi_cloud.modbus.client import (
     SETTINGS_REFRESH_SECONDS,
     HyxiModbusClient,
@@ -2370,3 +2375,220 @@ async def test_reconfigure_reloads_the_entry_once(hass):
     assert result["reason"] == "reconfigure_successful"
     assert entry.data["modbus_host"] == "192.168.1.51"
     assert unload.call_count == 1
+
+
+@pytest.fixture
+def no_wake_wait():
+    """Waking takes no time."""
+    with patch("custom_components.hyxi_cloud.modbus.client.WAKE_SECONDS", 0):
+        yield
+
+
+@pytest.mark.asyncio
+async def test_halo_sleep_buttons_are_disabled_and_write_4021(hass, no_wake_wait):
+    """A HALO's sleep and wake-up buttons start disabled; once enabled,
+    pressing them writes 3 and 1 to 4021 and records the sleep."""
+    entry = _modbus_entry(
+        hass, modbus_family="halo", options={"enable_battery_control": True}
+    )
+
+    with patch(
+        "homeassistant.components.modbus.connection.ModbusConnection",
+        return_value=_seeded_connection(),
+    ):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+
+        registry = er.async_get(hass)
+        sn = next(iter(entry.runtime_data.data))
+        ids = {
+            key: lookup_entity_id(hass, entry, "button", sn, key)
+            for key in ("sleep", "wake_up")
+        }
+        for entity_id in ids.values():
+            assert registry.async_get(entity_id).disabled
+            registry.async_update_entity(entity_id, disabled_by=None)
+
+    connection = _seeded_connection()
+    with patch(
+        "homeassistant.components.modbus.connection.ModbusConnection",
+        return_value=connection,
+    ):
+        assert await hass.config_entries.async_reload(entry.entry_id)
+        await hass.async_block_till_done()
+
+        for key, value in (("sleep", 3), ("wake_up", 1)):
+            await hass.services.async_call(
+                "button", "press", {"entity_id": ids[key]}, blocking=True
+            )
+            assert connection.for_unit(1).holding[4021] == value
+            assert entry.data[DATA_HALO_ASLEEP] is (key == "sleep")
+
+
+@pytest.mark.asyncio
+async def test_a_command_wakes_a_sleeping_halo_except_idle(client, no_wake_wait):
+    """Idle leaves a sleeping device asleep and is sent once it is woken; any
+    other command wakes it first."""
+    changes = []
+    client.on_sleep_change = lambda: changes.append(client.asleep)
+
+    await client.sleep("SN")
+    await client.set_mode_idle("SN")
+    assert client.asleep
+    await client.wake_up("SN")
+    await client.sleep_command.async_update()
+    await client.dispatch.async_update()
+    assert client.sleep_command.command == 1
+    assert client.dispatch.vpp_mode == 0
+
+    for command in (
+        lambda: client.set_mode_charge("SN", 500),
+        lambda: client.set_mode_discharge("SN", 500),
+        lambda: client.set_mode_self_consume("SN"),
+        lambda: client.set_work_mode("tou"),
+        lambda: client.set_dispatch_enabled(False),
+    ):
+        await client.sleep("SN")
+        await command()
+        assert not client.asleep
+
+    assert changes[-2:] == [True, False]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("work_state", "stays_asleep"), [(1, True), (6, False)])
+async def test_a_sleeping_halo_is_noticed_awake_when_it_leaves_standby(
+    hass, work_state, stays_asleep
+):
+    """The sleep survives in the entry data, and a poll forgets it once
+    register 4101 reads something other than standby."""
+    entry = _modbus_entry(hass, modbus_family="halo")
+    connection = _seeded_connection()
+    connection.for_unit(1).input[4101] = work_state
+    hass.config_entries.async_update_entry(
+        entry, data={**entry.data, DATA_HALO_ASLEEP: True}
+    )
+
+    with patch(
+        "homeassistant.components.modbus.connection.ModbusConnection",
+        return_value=connection,
+    ):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+
+    assert entry.data[DATA_HALO_ASLEEP] is stays_asleep
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("family", "has_switch"), [("halo", True), ("hybrid", False)])
+async def test_sleep_when_idle_switch_is_halo_only(hass, family, has_switch):
+    """The Energy Manager's sleep switch exists for a HALO, off by default."""
+    seeded = _seeded_connection if family == "halo" else _seeded_hybrid_connection
+    entry = _modbus_entry(
+        hass, modbus_family=family, options={"enable_battery_control": True}
+    )
+    # A new connection each time one is opened: a closed one stays closed.
+    with patch(
+        "homeassistant.components.modbus.connection.ModbusConnection",
+        side_effect=lambda *args, **kwargs: seeded(),
+    ):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+        sn = next(iter(entry.runtime_data.data))
+        hass.config_entries.async_update_entry(
+            entry,
+            options={**entry.options, "em_enabled": True, "em_inverter_sn": sn},
+        )
+        assert await hass.config_entries.async_reload(entry.entry_id)
+        await hass.async_block_till_done()
+
+        entity_id = lookup_entity_id(hass, entry, "switch", sn, "em_sleep_when_idle")
+        assert (entity_id is not None) is has_switch
+        if has_switch:
+            assert hass.states.get(entity_id).state == "off"
+        assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+@pytest.mark.asyncio
+async def test_an_owed_idle_is_sent_when_something_else_wakes_the_halo(
+    client, no_wake_wait
+):
+    """An idle skipped during sleep still reaches a device woken from outside,
+    once the status block is read."""
+    await client.set_mode_discharge("SN", 500)
+    await client.sleep("SN")
+    await client.set_mode_idle("SN")
+    assert client.idle_since is None
+
+    client._slept_at = -math.inf
+    with patch.object(client.status, "async_update", side_effect=OSError("timeout")):
+        await client.async_read_all()
+    assert client.asleep
+
+    with patch.object(client.dispatch, "write", side_effect=OSError("bus")):
+        await client.async_read_all()
+    assert not client.asleep
+    assert client.idle_pending
+
+    await client.async_read_all()
+    assert not client.idle_pending
+    assert client.idle_since is not None
+    await client.dispatch.async_update()
+    assert client.dispatch.vpp_mode == 0
+
+
+@pytest.mark.asyncio
+async def test_unload_wakes_a_sleeping_halo(hass, no_wake_wait):
+    """Unloading an entry that controls the battery hands it back awake."""
+    entry = _modbus_entry(
+        hass, modbus_family="halo", options={"enable_battery_control": True}
+    )
+    with patch(
+        "homeassistant.components.modbus.connection.ModbusConnection",
+        return_value=_seeded_connection(),
+    ):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+        coordinator = entry.runtime_data
+        assert coordinator.protection_controllers
+        coordinator.engine = engine = MagicMock()
+        await coordinator.client.sleep("SN")
+        engine.note_slept.assert_called_once_with()
+        coordinator.engine = None
+        assert await hass.config_entries.async_unload(entry.entry_id)
+
+    assert entry.data[DATA_HALO_ASLEEP] is False
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("readable", [True, False])
+async def test_a_wake_that_does_not_take_is_retried_and_reported(
+    client, no_wake_wait, readable
+):
+    """A battery still in standby is woken twice and sent the command anyway,
+    stays marked asleep, and only the Wake Up button reports it."""
+    await client.sleep("SN")
+    client._unit.input[4101] = 1
+    with (
+        patch.object(
+            client.sleep_command, "write", wraps=client.sleep_command.write
+        ) as wake,
+        patch.object(
+            client.status,
+            "async_update",
+            wraps=client.status.async_update,
+            side_effect=None if readable else OSError("timeout"),
+        ),
+    ):
+        await client.set_mode_charge("SN", 500)
+    assert wake.await_count == 2
+    assert client.asleep
+    await client.dispatch.async_update()
+    assert client.dispatch.vpp_mode == 1
+
+    with pytest.raises(client.ControlError, match="did not report awake"):
+        await client.wake_up("SN")
+
+    client._unit.input[4101] = 6
+    await client.wake_up("SN")
+    assert not client.asleep

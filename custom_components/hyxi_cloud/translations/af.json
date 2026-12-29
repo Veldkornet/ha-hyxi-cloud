@@ -891,6 +891,9 @@
       "em_night_mode": {
         "name": "Nagmodus"
       },
+      "em_sleep_when_idle": {
+        "name": "Slaap Wanneer Ledig"
+      },
       "em_export_limiting": {
         "name": "Uitvoerbeperking"
       },
@@ -943,6 +946,12 @@
       },
       "power_off": {
         "name": "Skakel Af"
+      },
+      "sleep": {
+        "name": "Sit in slaapmodus"
+      },
+      "wake_up": {
+        "name": "Maak wakker"
       },
       "restart": {
         "name": "Herlaai"
