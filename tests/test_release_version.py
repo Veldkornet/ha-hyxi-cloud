@@ -1,5 +1,6 @@
 """Tests for the release workflow's version guard."""
 
+import io
 import json
 import sys
 
@@ -33,11 +34,11 @@ def test_unrecognised_version_fails():
 
 
 @pytest.mark.parametrize(("release", "bump"), [("9.0.0", "true"), ("0.1.0", "false")])
-def test_main_prints_step_output(tmp_path, monkeypatch, capsys, release, bump):
+def test_main_prints_step_output(monkeypatch, capsys, release, bump):
     """The step output is alone on stdout; the warning goes to stderr."""
-    manifest = tmp_path / "manifest.json"
-    manifest.write_text(json.dumps({"version": "1.0.0"}), encoding="utf-8")
-    monkeypatch.setattr(sys, "argv", ["check", release, str(manifest)])
+    manifest = io.StringIO(json.dumps({"version": "1.0.0"}))
+    monkeypatch.setattr(sys, "stdin", manifest)
+    monkeypatch.setattr(sys, "argv", ["check", release])
 
     check_release_version.main()
 

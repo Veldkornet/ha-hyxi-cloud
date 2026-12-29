@@ -139,9 +139,8 @@ jobs:
         id: version-guard
         run: |
           git fetch --depth=1 origin main
-          git show FETCH_HEAD:custom_components/hyxi_cloud/manifest.json > "$RUNNER_TEMP/main-manifest.json"
-          python3 scripts/check_release_version.py \
-            "$CLEAN_VERSION" "$RUNNER_TEMP/main-manifest.json" >> "$GITHUB_OUTPUT"
+          git show FETCH_HEAD:custom_components/hyxi_cloud/manifest.json |
+            python3 scripts/check_release_version.py "$CLEAN_VERSION" >> "$GITHUB_OUTPUT"
 
       - name: 🔀 Create Pull Request for Version Bump
         # main carries stable version numbers only. A pre-release's zip has
