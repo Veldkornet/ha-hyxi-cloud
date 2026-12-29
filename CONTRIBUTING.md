@@ -70,6 +70,8 @@ The [Release Drafter workflow](.github/workflows/release-drafter.yml) maintains 
 - **Update Beta Draft** — a pre-release (tagged `vX.Y.Z-beta.N`), since whatever was last *published* (beta or stable). Publishing it as-is ships a beta to HACS users who've opted into the beta channel — see the README's Installation section. The draft keeps proposing the same version until you publish it, not on every push. Once published, the *next* draft either bumps `beta.N` to `beta.N+1` (if the last published release was itself a beta) or starts a fresh `beta.0` on the next version (if the last published release was stable).
 - **Update Stable Draft** — a regular release (no suffix), since the last *stable* release specifically, accumulating across however many betas happened in between. Publishing it ships to everyone and marks it "latest". Its version and changelog are already correct for a clean stable cut — no editing needed, just publish.
 
+Publishing either one builds the release zip with the version from its tag. A stable release also opens a pull request that writes that version into `main`, unless `main` already has a newer one. A pre-release opens none, so `main` carries stable version numbers only.
+
 Both are always live as separate drafts in the repo's Releases page; which one you publish depends on whether you're shipping a beta or a stable release.
 
 ## ⚖️ License
