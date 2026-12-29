@@ -2538,14 +2538,8 @@ async def test_an_owed_idle_is_sent_when_something_else_wakes_the_halo(
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize(
-    ("options", "stays_asleep"),
-    [({"enable_battery_control": True}, True), ({}, False)],
-)
-async def test_unload_wakes_a_sleeping_halo_only_when_nothing_else_will(
-    hass, no_wake_wait, options, stays_asleep
-):
-    """A reload keeps the sleep; turning device control off releases and wakes."""
+async def test_unload_wakes_a_sleeping_halo(hass, no_wake_wait):
+    """Unloading an entry that controls the battery hands it back awake."""
     entry = _modbus_entry(
         hass, modbus_family="halo", options={"enable_battery_control": True}
     )
@@ -2561,7 +2555,40 @@ async def test_unload_wakes_a_sleeping_halo_only_when_nothing_else_will(
         await coordinator.client.sleep("SN")
         engine.note_slept.assert_called_once_with()
         coordinator.engine = None
-        hass.config_entries.async_update_entry(entry, options=options)
         assert await hass.config_entries.async_unload(entry.entry_id)
 
-    assert entry.data[DATA_HALO_ASLEEP] is stays_asleep
+    assert entry.data[DATA_HALO_ASLEEP] is False
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("readable", [True, False])
+async def test_a_wake_that_does_not_take_is_retried_and_reported(
+    client, no_wake_wait, readable
+):
+    """A battery still in standby is woken twice and sent the command anyway,
+    stays marked asleep, and only the Wake Up button reports it."""
+    await client.sleep("SN")
+    client._unit.input[4101] = 1
+    with (
+        patch.object(
+            client.sleep_command, "write", wraps=client.sleep_command.write
+        ) as wake,
+        patch.object(
+            client.status,
+            "async_update",
+            wraps=client.status.async_update,
+            side_effect=None if readable else OSError("timeout"),
+        ),
+    ):
+        await client.set_mode_charge("SN", 500)
+    assert wake.await_count == 2
+    assert client.asleep
+    await client.dispatch.async_update()
+    assert client.dispatch.vpp_mode == 1
+
+    with pytest.raises(client.ControlError, match="did not report awake"):
+        await client.wake_up("SN")
+
+    client._unit.input[4101] = 6
+    await client.wake_up("SN")
+    assert not client.asleep

@@ -62,6 +62,7 @@ from .control import (
     RUN_TIMEOUT,
     CoalescingRunner,
     NotForwardedPause,
+    is_asleep,
 )
 
 if TYPE_CHECKING:
@@ -594,6 +595,12 @@ class EnergyManagerEngine:
             self._current_mode = None
             self._current_mode_trace_id = None
 
+    def _forget_if_asleep(self) -> None:
+        """Stop tracking a mode just sent to a battery that didn't wake, so it
+        is sent again."""
+        if is_asleep(self._coordinator.client):
+            self.note_slept()
+
     def note_protection_mode(self, mode: str) -> None:
         """Battery protection sent `mode` itself: track it as the current
         mode, so decisions start from what the battery is actually doing."""
@@ -601,6 +608,7 @@ class EnergyManagerEngine:
             return
         self._current_mode = mode
         self._current_mode_trace_id = None
+        self._forget_if_asleep()
         self._notify_sensors()
 
     def _should_return_to_self_consume(self) -> bool:
@@ -804,6 +812,7 @@ class EnergyManagerEngine:
 
             # Notify protection controller about the mode change
             self._notify_protection(mode, seq)
+            self._forget_if_asleep()
 
             return True
 
@@ -903,8 +912,8 @@ class EnergyManagerEngine:
 
             # Notify protection controller about the mode change
             self._notify_protection(direction, seq)
+            self._forget_if_asleep()
             self._notify_sensors()
-
             return True
 
         except HyxiApiClient.ControlNotForwardedError as err:

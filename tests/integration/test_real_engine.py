@@ -2651,3 +2651,43 @@ def test_a_new_sleep_forgets_a_mode_that_no_longer_runs():
         engine.note_slept()
         protection.note_slept()
         assert engine._current_mode == protection._last_sent_mode == after
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("asleep", [True, False])
+@pytest.mark.parametrize("sender", ["engine", "adjust", "protection"])
+async def test_a_mode_sent_to_a_battery_that_did_not_wake_is_sent_again(
+    hass: HomeAssistant, asleep, sender
+):
+    """Neither controller tracks a mode as running while the battery it was
+    sent to still counts as asleep, whichever of them sent it."""
+    entry = MockConfigEntry(domain=DOMAIN, data={})
+    entry.add_to_hass(hass)
+    coordinator = MagicMock()
+    coordinator.entry = entry
+    coordinator.async_request_refresh = AsyncMock()
+    coordinator.client.asleep = asleep
+    coordinator.client.set_mode_charge = AsyncMock(return_value={})
+    engine = EnergyManagerEngine(
+        hass, coordinator, EMEntityConfig(sn="SN123", p1_entity="")
+    )
+    protection = HyxiBatteryProtectionController(hass, coordinator, "SN123")
+    coordinator.engine = engine
+    coordinator.protection_controllers = {"SN123": protection}
+
+    with (
+        patch.object(protection, "_send_control", AsyncMock(return_value={})),
+        patch.object(protection, "_maybe_verify_control_result"),
+        patch.object(protection, "_uses_mode_control", return_value=True),
+    ):
+        if sender == "engine":
+            assert await engine._set_mode("charge", 500)
+        elif sender == "adjust":
+            assert await engine._adjust_power("charge", 900)
+        else:
+            assert await protection._ensure_mode("charge")
+
+    expected = None if asleep else "charge"
+    assert engine.current_mode == expected
+    if sender != "adjust":
+        assert protection._last_sent_mode == expected

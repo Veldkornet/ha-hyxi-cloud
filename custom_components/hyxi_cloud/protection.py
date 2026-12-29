@@ -24,6 +24,7 @@ from .control import (
     CoalescingRunner,
     NotForwardedPause,
     engine_for,
+    is_asleep,
 )
 
 if TYPE_CHECKING:
@@ -138,6 +139,9 @@ class HyxiBatteryProtectionController:
             self._applied_send_seq = seq
         self._last_sent_mode = mode
         self._last_sent_trace_id = trace_id
+        # A battery that didn't wake isn't running it: send it again.
+        if is_asleep(self._coordinator.client):
+            self.note_slept()
 
     async def async_start(self) -> None:
         """Start listening for coordinator updates."""

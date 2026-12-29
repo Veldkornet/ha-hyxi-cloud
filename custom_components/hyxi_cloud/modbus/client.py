@@ -119,13 +119,17 @@ VPP_DISCHARGE = 2
 VPP_SELF_USE = 3
 
 # Sleep command, register 4021. A woken device takes about WAKE_SECONDS to act
-# on anything else. For SLEEP_SETTLE_SECONDS after a sleep command it may still
+# on anything else, and is woken up to WAKE_ATTEMPTS times until it reports
+# another work state than standby. For SLEEP_SETTLE_SECONDS after a sleep command it may still
 # report another work state than standby (register 4101).
 SLEEP_COMMAND = 3
 WAKE_COMMAND = 1
 WAKE_SECONDS = 10
+WAKE_ATTEMPTS = 2
 SLEEP_SETTLE_SECONDS = 60
 WORK_STATE_STANDBY = 1
+
+NOT_AWAKE = "the battery did not report awake after a wake-up command"
 
 # Work mode setting, register 4024, keyed by the name set_work_mode takes.
 # 21 (custom discharge) is left out: it draws its power from a TOU slot
@@ -477,6 +481,10 @@ class HyxiModbusClient:
         elif self.idle_since is None:
             self.idle_since = time.monotonic()
 
+    def _reports_awake(self) -> bool:
+        """Whether the last status read shows the device out of standby."""
+        return self.status.work_state not in (None, WORK_STATE_STANDBY)
+
     async def _check_woken(self) -> None:
         """Notice a sleeping device woken by something else, such as the app,
         and send it any idle command it is still owed."""
@@ -488,7 +496,7 @@ class HyxiModbusClient:
             if self.asleep:
                 if (
                     time.monotonic() - self._slept_at < SLEEP_SETTLE_SECONDS
-                    or self.status.work_state in (None, WORK_STATE_STANDBY)
+                    or not self._reports_awake()
                 ):
                     return
                 _LOGGER.info("Modbus: the device is awake again")
@@ -501,7 +509,7 @@ class HyxiModbusClient:
     async def _send_pending_idle(self) -> None:
         if self.idle_pending:
             await self._write_vpp_block(VPP_IDLE, None)
-            self._set_sleep_state(asleep=False, idle_pending=False)
+            self._set_sleep_state(idle_pending=False)
 
     async def _read_dispatch_state(self) -> None:
         """Read 4146-4147 for the dispatch switch and the VPP Mode sensor.
@@ -797,21 +805,36 @@ class HyxiModbusClient:
         """Wake a sleeping device (register 4021)."""
         _LOGGER.debug("Modbus: wake up %s", _mask(device_sn))
         async with self._command_lock:
-            await self._wake()
+            if not await self._wake():
+                raise self.ControlError(NOT_AWAKE)
             await self._send_pending_idle()
 
-    async def _wake(self) -> None:
-        """Wake the device and wait until it acts on commands again."""
-        await self._write_setting("command", WAKE_COMMAND, 4021, self.sleep_command)
-        await asyncio.sleep(WAKE_SECONDS)
-        self._set_sleep_state(asleep=False)
+    async def _wake(self) -> bool:
+        """Wake the device and wait until it acts on commands again. False if
+        it still doesn't report awake; it then stays marked asleep, so the
+        next command wakes it again."""
+        for _ in range(WAKE_ATTEMPTS):
+            await self._write_setting("command", WAKE_COMMAND, 4021, self.sleep_command)
+            await asyncio.sleep(WAKE_SECONDS)
+            try:
+                await self.status.async_update()
+            except Exception as err:  # pylint: disable=broad-exception-caught
+                _LOGGER.debug("Modbus: status unreadable after waking: %s", err)
+                continue
+            if self._reports_awake():
+                self._set_sleep_state(asleep=False)
+                return True
+        _LOGGER.warning("Modbus: %s", NOT_AWAKE)
+        return False
 
     async def _wake_for_command(self) -> None:
-        """Wake a sleeping device ahead of a command that needs it awake."""
+        """Wake a sleeping device ahead of a command that needs it awake. One
+        that doesn't report awake is still sent the command; it stays marked
+        asleep, so that the controllers send their mode again."""
         if self.asleep:
             await self._wake()
         # The command about to be sent replaces any idle still owed.
-        self._set_sleep_state(asleep=False, idle_pending=False)
+        self._set_sleep_state(idle_pending=False)
 
     async def set_work_mode(self, mode: str) -> None:
         """Select the work mode the device runs on its own (register 4024).
