@@ -926,7 +926,7 @@ wheels = [
 
 [[package]]
 name = "ha-hyxi-cloud"
-version = "1.7.4"
+version = "1.7.5b1"
 source = { editable = "." }
 dependencies = [
     { name = "hyxi-cloud-api" },
