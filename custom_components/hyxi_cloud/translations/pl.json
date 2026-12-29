@@ -944,6 +944,12 @@
       "power_off": {
         "name": "Wyłącz"
       },
+      "sleep": {
+        "name": "Uśpij"
+      },
+      "wake_up": {
+        "name": "Wybudź"
+      },
       "restart": {
         "name": "Uruchom ponownie"
       },

@@ -944,6 +944,12 @@
       "power_off": {
         "name": "Ausschalten"
       },
+      "sleep": {
+        "name": "In Ruhemodus versetzen"
+      },
+      "wake_up": {
+        "name": "Aufwecken"
+      },
       "restart": {
         "name": "Neu starten"
       },

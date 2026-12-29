@@ -54,6 +54,7 @@ from .registers import (
     HaloGrid,
     HaloIdentity,
     HaloSettings,
+    HaloSleepCommand,
     HaloStatus,
     HaloWorkModeSetting,
 )
@@ -242,6 +243,7 @@ class HyxiModbusClient:
         self.dispatch = HaloDispatchState(unit)
         self.settings = HaloSettings(unit)
         self.work_mode_setting = HaloWorkModeSetting(unit)
+        self.sleep_command = HaloSleepCommand(unit)
 
         self._components: dict[type[Component], Component] = {
             HaloStatus: self.status,
@@ -689,6 +691,16 @@ class HyxiModbusClient:
             "vpp_enable", 1 if enabled else 0, 4146, self.dispatch
         )
         self._note_vpp_written(enabled)
+
+    async def sleep(self, device_sn: str) -> None:
+        """Put the device to sleep (register 4021)."""
+        _LOGGER.debug("Modbus: sleep %s", _mask(device_sn))
+        await self._write_setting("command", 3, 4021, self.sleep_command)
+
+    async def wake_up(self, device_sn: str) -> None:
+        """Wake a sleeping device (register 4021)."""
+        _LOGGER.debug("Modbus: wake up %s", _mask(device_sn))
+        await self._write_setting("command", 1, 4021, self.sleep_command)
 
     async def set_work_mode(self, mode: str) -> None:
         """Select the work mode the device runs on its own (register 4024).

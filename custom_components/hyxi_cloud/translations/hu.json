@@ -944,6 +944,12 @@
       "power_off": {
         "name": "Kikapcsolás"
       },
+      "sleep": {
+        "name": "Altatás"
+      },
+      "wake_up": {
+        "name": "Ébresztés"
+      },
       "restart": {
         "name": "Újraindítás"
       },

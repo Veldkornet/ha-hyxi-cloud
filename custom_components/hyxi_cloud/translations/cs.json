@@ -944,6 +944,12 @@
       "power_off": {
         "name": "Vypnout"
       },
+      "sleep": {
+        "name": "Uspat"
+      },
+      "wake_up": {
+        "name": "Probudit"
+      },
       "restart": {
         "name": "Restartovat"
       },

@@ -944,6 +944,12 @@
       "power_off": {
         "name": "Slå av"
       },
+      "sleep": {
+        "name": "Sett i dvale"
+      },
+      "wake_up": {
+        "name": "Vekk"
+      },
       "restart": {
         "name": "Start på nytt"
       },

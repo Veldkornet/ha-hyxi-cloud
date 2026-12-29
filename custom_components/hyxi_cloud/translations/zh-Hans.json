@@ -944,6 +944,12 @@
       "power_off": {
         "name": "关机"
       },
+      "sleep": {
+        "name": "休眠"
+      },
+      "wake_up": {
+        "name": "唤醒"
+      },
       "restart": {
         "name": "重启"
       },

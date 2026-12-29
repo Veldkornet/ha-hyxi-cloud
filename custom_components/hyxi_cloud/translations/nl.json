@@ -944,6 +944,12 @@
       "power_off": {
         "name": "Uitschakelen"
       },
+      "sleep": {
+        "name": "In slaapstand zetten"
+      },
+      "wake_up": {
+        "name": "Wekken"
+      },
       "restart": {
         "name": "Herstarten"
       },

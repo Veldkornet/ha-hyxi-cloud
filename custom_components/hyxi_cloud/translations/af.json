@@ -944,6 +944,12 @@
       "power_off": {
         "name": "Skakel Af"
       },
+      "sleep": {
+        "name": "Sit in slaapmodus"
+      },
+      "wake_up": {
+        "name": "Maak wakker"
+      },
       "restart": {
         "name": "Herlaai"
       },

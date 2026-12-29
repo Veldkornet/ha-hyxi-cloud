@@ -348,6 +348,21 @@ class HaloWorkModeSetting(Component):
     4102 (HaloStatus.work_mode) unless VPP dispatch is on."""
 
 
+class HaloSleepCommand(Component):
+    """Puts the device to sleep and wakes it, holding register 4021.
+
+    Write-only: never read. Not in HYXI's document for this device, so it
+    rests on a hardware report (see docs/modbus-provenance.md). The device
+    keeps answering on RS485 while asleep.
+    """
+
+    register_space = "holding"
+    max_span = MAX_SPAN
+
+    command = integer(4021, signed=False, writable=True, force_fc16=True)
+    """1 wake up, 3 sleep."""
+
+
 class HaloDispatchState(Component):
     """VPP dispatch enable and mode, holding registers 4146-4147: the start
     of the VPP block, whose power and SOC fields are in HaloSettings.

@@ -944,6 +944,12 @@
       "power_off": {
         "name": "Éteindre"
       },
+      "sleep": {
+        "name": "Mettre en veille"
+      },
+      "wake_up": {
+        "name": "Réveiller"
+      },
       "restart": {
         "name": "Redémarrer"
       },

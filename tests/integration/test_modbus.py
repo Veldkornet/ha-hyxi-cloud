@@ -2370,3 +2370,44 @@ async def test_reconfigure_reloads_the_entry_once(hass):
     assert result["reason"] == "reconfigure_successful"
     assert entry.data["modbus_host"] == "192.168.1.51"
     assert unload.call_count == 1
+
+
+@pytest.mark.asyncio
+async def test_halo_sleep_buttons_are_disabled_and_write_4021(hass):
+    """A HALO's sleep and wake-up buttons start disabled; once enabled,
+    pressing them writes 3 and 1 to holding register 4021."""
+    entry = _modbus_entry(
+        hass, modbus_family="halo", options={"enable_battery_control": True}
+    )
+    connection = _seeded_connection()
+
+    with patch(
+        "homeassistant.components.modbus.connection.ModbusConnection",
+        return_value=connection,
+    ):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+
+        registry = er.async_get(hass)
+        sn = next(iter(entry.runtime_data.data))
+        ids = {
+            key: lookup_entity_id(hass, entry, "button", sn, key)
+            for key in ("sleep", "wake_up")
+        }
+        for entity_id in ids.values():
+            assert registry.async_get(entity_id).disabled
+            registry.async_update_entity(entity_id, disabled_by=None)
+
+    connection = _seeded_connection()
+    with patch(
+        "homeassistant.components.modbus.connection.ModbusConnection",
+        return_value=connection,
+    ):
+        assert await hass.config_entries.async_reload(entry.entry_id)
+        await hass.async_block_till_done()
+
+        for key, value in (("sleep", 3), ("wake_up", 1)):
+            await hass.services.async_call(
+                "button", "press", {"entity_id": ids[key]}, blocking=True
+            )
+            assert connection.for_unit(1).holding[4021] == value
