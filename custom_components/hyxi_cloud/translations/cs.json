@@ -891,6 +891,9 @@
       "em_night_mode": {
         "name": "Noční režim"
       },
+      "em_sleep_when_idle": {
+        "name": "Uspat při nečinnosti"
+      },
       "em_export_limiting": {
         "name": "Omezení exportu"
       },

@@ -891,6 +891,9 @@
       "em_night_mode": {
         "name": "Ночной режим"
       },
+      "em_sleep_when_idle": {
+        "name": "Сон при простое"
+      },
       "em_export_limiting": {
         "name": "Ограничение экспорта"
       },

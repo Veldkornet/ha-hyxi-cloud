@@ -891,6 +891,9 @@
       "em_night_mode": {
         "name": "Tryb Nocny"
       },
+      "em_sleep_when_idle": {
+        "name": "Uśpij w bezczynności"
+      },
       "em_export_limiting": {
         "name": "Ograniczenie Eksportu"
       },

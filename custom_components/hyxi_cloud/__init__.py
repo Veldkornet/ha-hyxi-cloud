@@ -490,6 +490,16 @@ async def _release_modbus_dispatch_on_teardown(
         return
     if not (coordinator.protection_controllers or coordinator.engine is not None):
         return
+    entry = coordinator.entry
+    # A reload leaves a sleeping battery asleep, since the next command that
+    # needs it wakes it. Releasing it wakes it when nothing is left to: device
+    # control turned off, or an Energy Manager that may have slept it removed.
+    if (
+        getattr(coordinator.client, "asleep", False) is True
+        and is_battery_control_enabled(entry)
+        and (coordinator.engine is None or entry.options.get(CONF_EM_ENABLED))
+    ):
+        return
     try:
         await coordinator.client.set_dispatch_enabled(False)
     except Exception as err:  # pylint: disable=broad-exception-caught

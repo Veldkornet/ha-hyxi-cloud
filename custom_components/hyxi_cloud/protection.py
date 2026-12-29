@@ -232,6 +232,13 @@ class HyxiBatteryProtectionController:
         """
         self._handle_device_rejected(mode, trace_id)
 
+    def note_slept(self) -> None:
+        """The device was put to sleep: unless it was idling, the tracked mode
+        no longer runs."""
+        if self._last_sent_mode != "idle":
+            self._last_sent_mode = None
+            self._last_sent_trace_id = None
+
     def restore_last_sent_mode(self, mode: str) -> None:
         """Restore the last tracked mode from restored state."""
         if mode not in {

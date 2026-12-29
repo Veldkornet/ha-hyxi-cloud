@@ -891,6 +891,9 @@
       "em_night_mode": {
         "name": "夜間モード"
       },
+      "em_sleep_when_idle": {
+        "name": "アイドル時にスリープ"
+      },
       "em_export_limiting": {
         "name": "逆潮流制限"
       },

@@ -413,6 +413,10 @@ DATA_ALARM_SUBSCRIBE_FINGERPRINT = "alarm_subscribe_fingerprint"
 # Entry data key of the legacy webhooks still in use: webhook ID key -> the
 # subscription code made with the legacy ID (None if there was none).
 DATA_LEGACY_WEBHOOKS = "legacy_webhooks"
+# Entry data key: True while a HALO put to sleep by this integration is asleep.
+DATA_HALO_ASLEEP = "halo_asleep"
+# Entry data key: True while an idle command skipped during sleep is still owed.
+DATA_HALO_IDLE_PENDING = "halo_idle_pending"
 
 NULL_VALUES = {"", "null", "none", "na", "--"}
 

@@ -2592,3 +2592,62 @@ async def test_a_kw_p1_meter_is_read_in_w(hass: HomeAssistant):
         assert engine._get_ha_power_w("") == 0.0
     finally:
         engine.stop()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("dry_run", [False, True])
+async def test_sleep_when_idle(hass: HomeAssistant, dry_run):
+    """With its switch on, the EM puts a battery to sleep once the client has
+    had it idle long enough."""
+    entry = MockConfigEntry(domain=DOMAIN, data={}, options={"em_dry_run": dry_run})
+    entry.add_to_hass(hass)
+    coordinator = MagicMock()
+    coordinator.entry = entry
+    client = coordinator.client
+    client.asleep = False
+    client.idle_since = 1000
+    client.sleep = AsyncMock()
+    engine = EnergyManagerEngine(
+        hass, coordinator, EMEntityConfig(sn="SN123", p1_entity="")
+    )
+    switch = er.async_get(hass).async_get_or_create(
+        "switch", DOMAIN, "hyxi_SN123_em_sleep_when_idle", config_entry=entry
+    )
+    engine._current_mode = "idle"
+    hass.states.async_set(switch.entity_id, "off")
+
+    async def _step(seconds):
+        with patch("time.monotonic", return_value=seconds):
+            await engine._sleep_if_idle()
+
+    await _step(5000)
+    hass.states.async_set(switch.entity_id, "on")
+    await _step(1599)
+    engine._current_mode = "charge"
+    await _step(5000)
+    engine._current_mode = "idle"
+    client.idle_since = None
+    await _step(5000)
+    client.sleep.assert_not_awaited()
+
+    client.idle_since = 1000
+    await _step(1600)
+    assert client.sleep.await_count == (0 if dry_run else 1)
+    assert engine.last_action == ("" if dry_run else "sleep")
+
+    client.sleep.side_effect = HyxiApiClient.ControlError("no")
+    await _step(1700)
+    assert client.sleep.await_count == (0 if dry_run else 2)
+
+
+def test_a_new_sleep_forgets_a_mode_that_no_longer_runs():
+    """Both controllers resend after a sleep, unless the battery was idling."""
+    engine = EnergyManagerEngine(
+        MagicMock(), MagicMock(), EMEntityConfig(sn="SN123", p1_entity="")
+    )
+    protection = HyxiBatteryProtectionController(MagicMock(), MagicMock(), "SN123")
+    for before, after in (("idle", "idle"), ("self_consume", None)):
+        engine._current_mode = protection._last_sent_mode = before
+        engine.note_slept()
+        protection.note_slept()
+        assert engine._current_mode == protection._last_sent_mode == after

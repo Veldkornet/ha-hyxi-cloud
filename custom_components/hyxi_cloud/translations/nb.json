@@ -891,6 +891,9 @@
       "em_night_mode": {
         "name": "Nattmodus"
       },
+      "em_sleep_when_idle": {
+        "name": "Dvale ved inaktivitet"
+      },
       "em_export_limiting": {
         "name": "Eksportbegrensning"
       },

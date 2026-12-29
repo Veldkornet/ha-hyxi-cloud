@@ -891,6 +891,9 @@
       "em_night_mode": {
         "name": "Mode Nuit"
       },
+      "em_sleep_when_idle": {
+        "name": "Veille en cas d'inactivité"
+      },
       "em_export_limiting": {
         "name": "Limitation d'Export"
       },
