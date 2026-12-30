@@ -150,6 +150,7 @@
       }
     },
     "error": {
+      "not_a_power_sensor": "Ez az érzékelő nem teljesítményt mér. Válasszon W vagy kW mértékegységűt, ne energiaszámlálót.",
       "no_public_url": "A pushhoz a HYXI felhője által elérhető nyilvános HTTPS URL szükséges. Állítsd be a Home Assistant Cloudot vagy egy külső HTTPS URL-t (Beállítások → Rendszer → Hálózat), vagy adj meg https:// kezdetű egyéni URL-t."
     }
   },

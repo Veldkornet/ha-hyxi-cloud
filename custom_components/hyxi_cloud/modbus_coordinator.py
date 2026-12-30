@@ -22,6 +22,7 @@ from homeassistant.util import dt as dt_util
 from .const import (
     DATA_HALO_ASLEEP,
     DATA_HALO_IDLE_PENDING,
+    DATA_HALO_SLEEP_OWED_AT,
     DEFAULT_MODBUS_INTERVAL,
 )
 from .coordinator import HyxiDataUpdateCoordinator
@@ -61,7 +62,12 @@ class HyxiModbusCoordinator(HyxiDataUpdateCoordinator):
         if isinstance(client, HyxiModbusClient):
             client.asleep = entry.data.get(DATA_HALO_ASLEEP) is True
             client.idle_pending = entry.data.get(DATA_HALO_IDLE_PENDING) is True
+            client.sleep_owed_at = entry.data.get(DATA_HALO_SLEEP_OWED_AT)
             client.on_sleep_change = self._note_sleep_change
+            # Cancelled with the entry, so it can't act after an unload.
+            client.create_task = lambda coro: entry.async_create_background_task(
+                hass, coro, "hyxi_cloud_sleep_check"
+            )
 
         _LOGGER.debug(
             "Modbus coordinator for entry %s polling every %ss",
@@ -79,6 +85,7 @@ class HyxiModbusCoordinator(HyxiDataUpdateCoordinator):
                 **self.entry.data,
                 DATA_HALO_ASLEEP: client.asleep,
                 DATA_HALO_IDLE_PENDING: client.idle_pending,
+                DATA_HALO_SLEEP_OWED_AT: client.sleep_owed_at,
             },
         )
         if not client.asleep:

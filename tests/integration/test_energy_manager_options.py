@@ -161,6 +161,45 @@ async def test_separate_export_sensor_is_subtracted_from_import(
 
 
 @pytest.mark.asyncio
+@pytest.mark.usefixtures("cloud_battery_control")
+async def test_a_sensor_in_another_unit_is_refused(hass: HomeAssistant, client):
+    """An energy total can't be saved as either meter sensor; a sensor
+    without a unit can."""
+    entry = cloud_entry(hass)
+    hass.config_entries.async_update_entry(
+        entry, options={"enable_battery_control": True}
+    )
+    serve_devices(client, {"SN_HYB": HYBRID})
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    hass.states.async_set("sensor.total", "1200", {"unit_of_measurement": "kWh"})
+    hass.states.async_set("sensor.template", "300")
+    base = {CONF_EM_INVERTER_SN: "SN_HYB", CONF_EM_DRY_RUN: True}
+
+    form = await _open_energy_manager(hass, entry)
+    form = await hass.config_entries.options.async_configure(
+        form["flow_id"],
+        {
+            **base,
+            CONF_EM_P1_ENTITY: "sensor.total",
+            CONF_EM_P1_EXPORT_ENTITY: "sensor.total",
+        },
+    )
+    assert form["errors"] == {
+        CONF_EM_P1_ENTITY: "not_a_power_sensor",
+        CONF_EM_P1_EXPORT_ENTITY: "not_a_power_sensor",
+    }
+    assert _suggested(form, CONF_EM_P1_EXPORT_ENTITY) == "sensor.total"
+    assert CONF_EM_P1_ENTITY not in entry.options
+
+    result = await hass.config_entries.options.async_configure(
+        form["flow_id"], {**base, CONF_EM_P1_ENTITY: "sensor.template"}
+    )
+    await hass.async_block_till_done()
+    assert result["type"] == data_entry_flow.FlowResultType.CREATE_ENTRY
+
+
+@pytest.mark.asyncio
 async def test_migration_removes_the_former_forecast_power_option(
     hass: HomeAssistant, client
 ):

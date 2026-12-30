@@ -150,6 +150,7 @@
       }
     },
     "error": {
+      "not_a_power_sensor": "Den här sensorn rapporterar inte effekt. Välj en i W eller kW, inte en energisumma.",
       "no_public_url": "Push kräver en offentlig HTTPS-URL som HYXIs moln kan nå. Konfigurera Home Assistant Cloud eller en extern HTTPS-URL (Inställningar → System → Nätverk), eller ange en egen URL som börjar med https://."
     }
   },

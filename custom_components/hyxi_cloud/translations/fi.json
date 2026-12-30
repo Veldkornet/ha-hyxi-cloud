@@ -150,6 +150,7 @@
       }
     },
     "error": {
+      "not_a_power_sensor": "Tämä anturi ei ilmoita tehoa. Valitse W- tai kW-anturi, ei energian kokonaislukemaa.",
       "no_public_url": "Push vaatii julkisen HTTPS-osoitteen, johon HYXI:n pilvi pääsee. Ota käyttöön Home Assistant Cloud tai ulkoinen HTTPS-osoite (Asetukset → Järjestelmä → Verkko), tai anna mukautettu osoite, joka alkaa https://."
     }
   },

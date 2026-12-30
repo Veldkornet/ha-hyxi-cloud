@@ -150,6 +150,7 @@
       }
     },
     "error": {
+      "not_a_power_sensor": "Tento senzor neudává výkon. Vyberte senzor v W nebo kW, ne celkovou energii.",
       "no_public_url": "Push vyžaduje veřejnou HTTPS adresu dostupnou pro cloud HYXI. Nastavte Home Assistant Cloud nebo externí HTTPS URL (Nastavení → Systém → Síť), nebo zadejte vlastní URL začínající https://."
     }
   },

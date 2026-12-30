@@ -150,6 +150,7 @@
       }
     },
     "error": {
+      "not_a_power_sensor": "Hierdie sensor meld nie drywing nie. Kies een in W of kW, nie 'n energietotaal nie.",
       "no_public_url": "Stoot vereis 'n openbare HTTPS-URL wat HYXI se wolk kan bereik. Stel Home Assistant Cloud of 'n eksterne HTTPS-URL op (Instellings → Stelsel → Netwerk), of voer 'n pasgemaakte URL in wat met https:// begin."
     }
   },

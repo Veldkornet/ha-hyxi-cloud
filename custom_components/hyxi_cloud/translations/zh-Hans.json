@@ -150,6 +150,7 @@
       }
     },
     "error": {
+      "not_a_power_sensor": "该传感器上报的不是功率。请选择单位为 W 或 kW 的传感器，而不是电量累计值。",
       "no_public_url": "推送需要一个 HYXI 云可以访问的公网 HTTPS 地址。请设置 Home Assistant Cloud 或外部 HTTPS 地址（设置 → 系统 → 网络），或填写以 https:// 开头的自定义 URL。"
     }
   },

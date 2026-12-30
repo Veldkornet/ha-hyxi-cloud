@@ -996,6 +996,8 @@ async def test_async_step_energy_manager_with_input_creates_entry(mock_ha_enviro
     options_flow = config_flow_mod.HyxiOptionsFlowHandler(config_entry)
     options_flow._options = {}
     options_flow.async_create_entry = MagicMock(return_value={"type": "create_entry"})
+    options_flow.hass = MagicMock()
+    options_flow.hass.states.get.return_value = None
 
     user_input = {
         config_flow_mod.CONF_EM_P1_ENTITY: "sensor.p1",
