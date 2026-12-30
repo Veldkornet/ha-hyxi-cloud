@@ -133,6 +133,7 @@
         "description": "Configurez le Gestionnaire d'énergie pour optimiser l'utilisation de la batterie en fonction de la production solaire, du compteur réseau et des données de prévision. Une batterie couplée en CA, comme un HALO, n'a pas d'entrée solaire propre : ajoutez ci-dessous les capteurs de puissance de vos onduleurs solaires, sinon le Gestionnaire d'énergie ne peut pas la charger avec le solaire. Si votre batterie ne communique pas sa capacité (comme un HALO couplé en CA), activez ci-dessous le remplacement de la capacité de la batterie.",
         "data": {
           "em_p1_entity": "Compteur intelligent P1 (capteur de puissance)",
+          "em_p1_export_entity": "Capteur d'injection réseau (facultatif)",
           "em_extra_pv_entities": "Puissance des onduleurs solaires (hors cet appareil)",
           "em_forecast_entity": "Prévision solaire restante aujourd'hui (optionnel)",
           "em_inverter_sn": "Onduleur à contrôler",
@@ -142,11 +143,14 @@
           "em_dry_run": "Mode simulation (aucun appel API)"
         },
         "data_description": {
+          "em_p1_entity": "Votre puissance réseau : positive lorsque vous achetez au réseau, négative lorsque vous réinjectez. Si votre compteur indique l'injection séparément, choisissez ici le capteur de soutirage et ci-dessous celui d'injection.",
+          "em_p1_export_entity": "Uniquement pour les compteurs qui indiquent le soutirage et l'injection séparément. Laissez vide si le capteur ci-dessus indique les deux.",
           "em_extra_pv_entities": "Capteurs de puissance d'onduleurs solaires que cet appareil ne mesure pas, comme un SolarEdge. Leur production s'ajoute au PV propre de cet appareil lorsque le Gestionnaire d'énergie décide de charger la batterie avec le solaire. Utilisez des capteurs mis à jour toutes les quelques secondes."
         }
       }
     },
     "error": {
+      "not_a_power_sensor": "Ce capteur n'indique pas une puissance. Choisissez-en un en W ou kW, et non un total d'énergie.",
       "no_public_url": "Le push nécessite une URL HTTPS publique accessible par le cloud HYXI. Configurez Home Assistant Cloud ou une URL HTTPS externe (Paramètres → Système → Réseau), ou saisissez une URL personnalisée commençant par https://."
     }
   },

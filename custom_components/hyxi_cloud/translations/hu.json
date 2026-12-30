@@ -133,6 +133,7 @@
         "description": "Az Energiakezelő konfigurálása az akkumulátor-használat optimalizálásához a napelemtermelés, a hálózati mérő és az előrejelzési adatok alapján. Egy AC-csatolt akkumulátornak, például egy HALO-nak, nincs saját napelemes bemenete: adja hozzá alább a napelemes invertereinek teljesítményérzékelőit, különben az Energiakezelő nem tudja napenergiából tölteni. Ha az akkumulátor nem jelenti a kapacitását (például egy AC-csatolt HALO), kapcsolja be alább az akkumulátor kapacitásának felülbírálását.",
         "data": {
           "em_p1_entity": "P1 okos mérő (teljesítményszenzor)",
+          "em_p1_export_entity": "Hálózati visszatáplálás érzékelő (opcionális)",
           "em_extra_pv_entities": "Napelemes inverterek teljesítménye (nem ez az eszköz)",
           "em_forecast_entity": "Mai hátralévő napenergia-előrejelzés (opcionális)",
           "em_inverter_sn": "Vezérlendő inverter",
@@ -142,11 +143,14 @@
           "em_dry_run": "Próbafuttatás mód (API-hívások nélkül)"
         },
         "data_description": {
+          "em_p1_entity": "A hálózati teljesítmény: pozitív, ha a hálózatból vásárol, negatív, ha visszatáplál. Ha a mérő a visszatáplálást külön jelzi, itt a vételezés érzékelőjét, alább a visszatáplálásét válassza.",
+          "em_p1_export_entity": "Csak olyan mérőkhöz, amelyek a vételezést és a visszatáplálást külön jelzik. Hagyja üresen, ha a fenti érzékelő mindkettőt jelzi.",
           "em_extra_pv_entities": "Olyan napelemes inverterek teljesítményérzékelői, amelyeket ez az eszköz nem mér, például egy SolarEdge. Kimenetük hozzáadódik ennek az eszköznek a saját PV-termeléséhez, amikor az Energiakezelő eldönti, hogy napenergiából töltse-e az akkumulátort. Néhány másodpercenként frissülő érzékelőket használjon."
         }
       }
     },
     "error": {
+      "not_a_power_sensor": "Ez az érzékelő nem teljesítményt mér. Válasszon W vagy kW mértékegységűt, ne energiaszámlálót.",
       "no_public_url": "A pushhoz a HYXI felhője által elérhető nyilvános HTTPS URL szükséges. Állítsd be a Home Assistant Cloudot vagy egy külső HTTPS URL-t (Beállítások → Rendszer → Hálózat), vagy adj meg https:// kezdetű egyéni URL-t."
     }
   },

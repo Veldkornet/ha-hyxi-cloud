@@ -133,6 +133,7 @@
         "description": "Konfigurera Energihantering för att optimera batterianvändning baserat på solproduktion, nätmätare och prognosdata. Ett AC-kopplat batteri som en HALO har ingen egen solingång: lägg till effektsensorerna för dina solcellsväxelriktare nedan, annars kan Energihanteringen inte ladda det med sol. Om ditt batteri inte rapporterar sin kapacitet (till exempel en AC-kopplad HALO), aktivera åsidosättning av batterikapacitet nedan.",
         "data": {
           "em_p1_entity": "P1 Smart Mätare (effektsensor)",
+          "em_p1_export_entity": "Sensor för export till nätet (valfri)",
           "em_extra_pv_entities": "Effekt från solcellsväxelriktare (inte den här enheten)",
           "em_forecast_entity": "Återstående Solprognos Idag (valfritt)",
           "em_inverter_sn": "Växelriktare att Styra",
@@ -142,11 +143,14 @@
           "em_dry_run": "Testläge (inga API-anrop)"
         },
         "data_description": {
+          "em_p1_entity": "Din näteffekt: positiv när du köper från nätet, negativ när du skickar tillbaka. Om mätaren rapporterar export separat, välj importsensorn här och exportsensorn nedan.",
+          "em_p1_export_entity": "Endast för mätare som rapporterar import och export separat. Lämna tomt om sensorn ovan rapporterar båda.",
           "em_extra_pv_entities": "Effektsensorer från solcellsväxelriktare som den här enheten inte mäter, till exempel en SolarEdge. Deras produktion läggs till den här enhetens egen solel när Energihanteringen avgör om batteriet ska laddas med sol. Använd sensorer som uppdateras med några sekunders mellanrum."
         }
       }
     },
     "error": {
+      "not_a_power_sensor": "Den här sensorn rapporterar inte effekt. Välj en i W eller kW, inte en energisumma.",
       "no_public_url": "Push kräver en offentlig HTTPS-URL som HYXIs moln kan nå. Konfigurera Home Assistant Cloud eller en extern HTTPS-URL (Inställningar → System → Nätverk), eller ange en egen URL som börjar med https://."
     }
   },

@@ -133,6 +133,7 @@
         "description": "Configure o Gestor de Energia para otimizar o uso da bateria com base na produção solar, contador de rede e dados de previsão. Uma bateria acoplada em CA, como uma HALO, não tem entrada solar própria: adicione abaixo os sensores de potência dos seus inversores solares, ou o Gestor de Energia não poderá carregá-la com energia solar. Se a sua bateria não indica a capacidade (como uma HALO acoplada em CA), ative abaixo a substituição da capacidade da bateria.",
         "data": {
           "em_p1_entity": "Medidor Inteligente P1 (sensor de potência)",
+          "em_p1_export_entity": "Sensor de exportação para a rede (opcional)",
           "em_extra_pv_entities": "Potência dos inversores solares (não este dispositivo)",
           "em_forecast_entity": "Previsão Solar Restante Hoje (opcional)",
           "em_inverter_sn": "Inversor a Controlar",
@@ -142,11 +143,14 @@
           "em_dry_run": "Modo de Simulação (sem chamadas API)"
         },
         "data_description": {
+          "em_p1_entity": "A sua potência da rede: positiva quando compra à rede, negativa quando devolve energia. Se o contador indica a exportação em separado, escolha aqui o sensor de importação e abaixo o de exportação.",
+          "em_p1_export_entity": "Apenas para contadores que indicam importação e exportação em separado. Deixe vazio se o sensor acima indica ambas.",
           "em_extra_pv_entities": "Sensores de potência de inversores solares que este dispositivo não mede, como um SolarEdge. A produção deles é somada ao FV próprio deste dispositivo quando o Gestor de Energia decide se carrega a bateria com energia solar. Utilize sensores que atualizem a cada poucos segundos."
         }
       }
     },
     "error": {
+      "not_a_power_sensor": "Este sensor não indica potência. Escolha um em W ou kW, não um total de energia.",
       "no_public_url": "O push precisa de um URL HTTPS público acessível pela nuvem da HYXI. Configure o Home Assistant Cloud ou um URL HTTPS externo (Definições → Sistema → Rede), ou introduza um URL personalizado que comece por https://."
     }
   },

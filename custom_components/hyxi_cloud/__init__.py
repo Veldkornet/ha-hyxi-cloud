@@ -31,6 +31,7 @@ from .const import (
     CONF_EM_FORECAST_ENTITY,
     CONF_EM_INVERTER_SN,
     CONF_EM_P1_ENTITY,
+    CONF_EM_P1_EXPORT_ENTITY,
     CONF_ENABLE_PUSH,
     CONF_MODBUS_FAMILY,
     CONF_MODBUS_UNIT,
@@ -595,6 +596,7 @@ def _async_setup_energy_manager(
     em_config = EMEntityConfig(
         sn=em_sn,
         p1_entity=entry.options.get(CONF_EM_P1_ENTITY, ""),
+        p1_export_entity=entry.options.get(CONF_EM_P1_EXPORT_ENTITY),
         extra_pv_entities=tuple(entry.options.get(CONF_EM_EXTRA_PV_ENTITIES, ())),
         forecast_entity=entry.options.get(CONF_EM_FORECAST_ENTITY),
     )

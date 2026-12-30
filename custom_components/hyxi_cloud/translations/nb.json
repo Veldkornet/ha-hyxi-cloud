@@ -133,6 +133,7 @@
         "description": "Konfigurer Energistyring for å optimalisere batteribruk basert på solproduksjon, nettmåler og prognosedata. Et AC-koblet batteri som en HALO har ingen egen solinngang: legg til effektsensorene til solcelleinverterne dine nedenfor, ellers kan ikke Energistyringen lade det fra sol. Hvis batteriet ikke rapporterer kapasiteten sin (for eksempel en AC-koblet HALO), slå på overstyring av batterikapasitet nedenfor.",
         "data": {
           "em_p1_entity": "P1 Smartmåler (effektsensor)",
+          "em_p1_export_entity": "Sensor for eksport til nettet (valgfri)",
           "em_extra_pv_entities": "Effekt fra solcelleinvertere (ikke denne enheten)",
           "em_forecast_entity": "Gjenværende Solprognose i Dag (valgfritt)",
           "em_inverter_sn": "Inverter som skal Styres",
@@ -142,11 +143,14 @@
           "em_dry_run": "Testmodus (ingen API-kall)"
         },
         "data_description": {
+          "em_p1_entity": "Netteffekten din: positiv når du kjøper fra nettet, negativ når du sender strøm tilbake. Hvis måleren rapporterer eksport separat, velg importsensoren her og eksportsensoren under.",
+          "em_p1_export_entity": "Kun for målere som rapporterer import og eksport separat. La feltet stå tomt hvis sensoren over rapporterer begge.",
           "em_extra_pv_entities": "Effektsensorer fra solcelleinvertere som denne enheten ikke måler, for eksempel en SolarEdge. Produksjonen deres legges til denne enhetens egen PV når Energistyringen avgjør om batteriet skal lades fra sol. Bruk sensorer som oppdateres med noen sekunders mellomrom."
         }
       }
     },
     "error": {
+      "not_a_power_sensor": "Denne sensoren rapporterer ikke effekt. Velg en i W eller kW, ikke en energitotal.",
       "no_public_url": "Push krever en offentlig HTTPS-URL som HYXIs sky kan nå. Sett opp Home Assistant Cloud eller en ekstern HTTPS-URL (Innstillinger → System → Nettverk), eller oppgi en egendefinert URL som starter med https://."
     }
   },

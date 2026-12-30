@@ -121,6 +121,8 @@ class EMEntityConfig:
     p1_entity: str
     extra_pv_entities: tuple[str, ...] = ()
     forecast_entity: str | None = None
+    # Set when the meter reports export separately; p1_entity is then import.
+    p1_export_entity: str | None = None
 
 
 @dataclass
@@ -165,6 +167,12 @@ class EnergyManagerEngine:
         self._coordinator = coordinator
         self._sn = config.sn
         self._p1_entity = config.p1_entity
+        # The import sensor chosen twice is one combined sensor.
+        self._p1_export_entity = (
+            config.p1_export_entity
+            if config.p1_export_entity != config.p1_entity
+            else None
+        )
         self._extra_pv_entities = config.extra_pv_entities
         self._forecast_entity = config.forecast_entity
 
@@ -302,11 +310,12 @@ class EnergyManagerEngine:
         )
 
         # P1 state change listener for rolling average + high-load fast-path
-        if self._p1_entity:
+        p1_entities = [e for e in (self._p1_entity, self._p1_export_entity) if e]
+        if p1_entities:
             self._unsub_listeners.append(
                 async_track_state_change_event(
                     self._hass,
-                    [self._p1_entity],
+                    p1_entities,
                     self._on_p1_change,
                 )
             )
@@ -522,8 +531,20 @@ class EnergyManagerEngine:
         return self._get_coordinator_metric("home_load", 0)
 
     def _get_p1(self) -> float:
-        """Get current P1 meter reading in W (positive=import, negative=export)."""
-        return self._get_ha_power_w(self._p1_entity)
+        """Get current P1 meter reading in W (positive=import, negative=export),
+        or 0 without a reading."""
+        return self._read_p1() or 0.0
+
+    def _read_p1(self) -> float | None:
+        """The net grid power in W, or None unless every configured meter
+        sensor has a reading."""
+        states = self._hass.states
+        power = _power_w(states.get(self._p1_entity))
+        if power is None or not self._p1_export_entity:
+            return power
+        export = _power_w(states.get(self._p1_export_entity))
+        # The reading's size is used, since some meters count export as negative.
+        return None if export is None else power - abs(export)
 
     def _is_night(self) -> bool:
         """Check if it's nighttime (no solar and sun below horizon)."""
@@ -1301,6 +1322,11 @@ class EnergyManagerEngine:
                 await self._release_pv_curtailment()
             return False
 
+        # Without a meter reading there is no knowing that export is back
+        # within the limit, so any curtailment stays.
+        if self._read_p1() is None:
+            return False
+
         # P1 negative = exporting; check if export exceeds limit
         if s.p1 < -max_export:
             await self._handle_export_exceeded(s, max_export)
@@ -1706,9 +1732,9 @@ class EnergyManagerEngine:
             self._decision_failing = False
 
     @callback
-    def _on_p1_change(self, event) -> None:
+    def _on_p1_change(self, _event) -> None:
         """Handle P1 state changes — update rolling average and high-load fast-path."""
-        value = _power_w(event.data.get("new_state"))
+        value = self._read_p1()
         if value is None:
             return
 
