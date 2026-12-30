@@ -31,7 +31,7 @@ import hashlib
 import logging
 import math
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Coroutine
 from typing import Any, Protocol, runtime_checkable
 
 from hyxi_cloud_api import HyxiApiClient
@@ -127,6 +127,10 @@ WAKE_COMMAND = 1
 WAKE_SECONDS = 10
 WAKE_ATTEMPTS = 2
 SLEEP_SETTLE_SECONDS = 60
+# A sleep command sometimes only half takes: the grid side sleeps, but the DC
+# bus (4106) stays up and the battery keeps draining. A bus still above this
+# once the command has settled marks that.
+HALF_ASLEEP_BUS_VOLTS = 100
 WORK_STATE_STANDBY = 1
 
 NOT_AWAKE = "the battery did not report awake after a wake-up command"
@@ -289,6 +293,11 @@ class HyxiModbusClient:
         self.idle_pending = False
         self.on_sleep_change: Callable[[], None] | None = None
         self._slept_at = -math.inf
+        # The check that a sleep command took in full, and what runs it.
+        self._sleep_check: asyncio.Task | None = None
+        # Whether that check woke the device and still owes it a sleep command.
+        self.sleep_owed = False
+        self.create_task: Callable[[Coroutine], asyncio.Task] = asyncio.create_task
         # Since when the device has been awake and told to idle, None if it
         # isn't.
         self.idle_since: float | None = None
@@ -457,16 +466,26 @@ class HyxiModbusClient:
         return {self.serial_number: self._build_device()}
 
     def _set_sleep_state(
-        self, *, asleep: bool | None = None, idle_pending: bool | None = None
+        self,
+        *,
+        asleep: bool | None = None,
+        idle_pending: bool | None = None,
+        sleep_owed: bool | None = None,
     ) -> None:
         """Change what is given of the sleep state, and report a change."""
         asleep = self.asleep if asleep is None else asleep
         idle_pending = self.idle_pending if idle_pending is None else idle_pending
-        if (asleep, idle_pending) == (self.asleep, self.idle_pending):
+        sleep_owed = self.sleep_owed if sleep_owed is None else sleep_owed
+        if (asleep, idle_pending, sleep_owed) == (
+            self.asleep,
+            self.idle_pending,
+            self.sleep_owed,
+        ):
             return
         woken = self.asleep and not asleep
         self.asleep = asleep
         self.idle_pending = idle_pending
+        self.sleep_owed = sleep_owed
         if woken:
             # A woken device starts a new spell of idling.
             self.idle_since = None
@@ -481,6 +500,15 @@ class HyxiModbusClient:
         elif self.idle_since is None:
             self.idle_since = time.monotonic()
 
+    async def _read_status(self) -> bool:
+        """Re-read the status block on its own. False if it can't be read."""
+        try:
+            await self.status.async_update()
+        except Exception as err:  # pylint: disable=broad-exception-caught
+            _LOGGER.debug("Modbus: status unreadable: %s", err)
+            return False
+        return True
+
     def _reports_awake(self) -> bool:
         """Whether the last status read shows the device out of standby."""
         return self.status.work_state not in (None, WORK_STATE_STANDBY)
@@ -491,6 +519,12 @@ class HyxiModbusClient:
         # A command in progress may be waiting out a wake: leave this to the
         # next poll rather than hold up this one.
         if not (self.asleep or self.idle_pending) or self._command_lock.locked():
+            return
+        # Awake only until it is sent to sleep again. A check lost to a reload
+        # is taken up here.
+        if self.sleep_owed:
+            if self._sleep_check is None or self._sleep_check.done():
+                self._sleep_check = self.create_task(self._finish_sleep_retry())
             return
         async with self._command_lock:
             if self.asleep:
@@ -713,6 +747,9 @@ class HyxiModbusClient:
         sleeping battery does already, so it doesn't wake one."""
         async with self._command_lock:
             if self.asleep and mode == VPP_IDLE:
+                # Woken for the sleep retry, it takes the command as it is.
+                if self.sleep_owed:
+                    return await self._write_vpp_block(mode, watts)
                 self._set_sleep_state(idle_pending=True)
                 return {"code": "0", "msg": "ok"}
             await self._wake_for_command()
@@ -795,11 +832,80 @@ class HyxiModbusClient:
         """Put the device to sleep (register 4021)."""
         _LOGGER.debug("Modbus: sleep %s", _mask(device_sn))
         async with self._command_lock:
-            await self._write_setting(
-                "command", SLEEP_COMMAND, 4021, self.sleep_command
-            )
+            await self._write_sleep_command(SLEEP_COMMAND)
             self._slept_at = time.monotonic()
-            self._set_sleep_state(asleep=True, idle_pending=False)
+            self._set_sleep_state(asleep=True, idle_pending=False, sleep_owed=False)
+            self._cancel_sleep_check()
+            self._sleep_check = self.create_task(self._check_sleep_depth())
+
+    def _cancel_sleep_check(self) -> None:
+        if self._sleep_check is not None:
+            self._sleep_check.cancel()
+            self._sleep_check = None
+
+    async def _check_sleep_depth(self) -> None:
+        """Wake a half-asleep device and send it to sleep once more.
+
+        The command lock is free during the waits, so that commands aren't
+        held up; one that wakes the device cancels this check. A wake from the
+        app during the retry's wait can't be told from the retry's own, so
+        the second sleep command overrides it.
+        """
+        await asyncio.sleep(SLEEP_SETTLE_SECONDS)
+        async with self._command_lock:
+            if not await self._is_half_asleep():
+                return
+            _LOGGER.info("Modbus: half asleep, sending sleep again")
+            try:
+                # So that waking doesn't resume a forced charge or discharge.
+                if self._vpp_on and self._vpp_dispatch_mode in (
+                    VPP_CHARGE,
+                    VPP_DISCHARGE,
+                ):
+                    await self._write_vpp_block(VPP_IDLE, None)
+                self._set_sleep_state(sleep_owed=True)
+                await self._write_sleep_command(WAKE_COMMAND)
+            except self.ControlError as err:
+                _LOGGER.warning("Modbus: could not wake to sleep again: %s", err)
+                self._set_sleep_state(sleep_owed=False)
+                return
+        await self._finish_sleep_retry()
+
+    async def _finish_sleep_retry(self) -> None:
+        """Send the sleep command owed to a device woken for the retry."""
+        await asyncio.sleep(SLEEP_SETTLE_SECONDS)
+        async with self._command_lock:
+            try:
+                await self._write_sleep_command(SLEEP_COMMAND)
+            except self.ControlError as err:
+                # Given up: a later poll finds it awake.
+                _LOGGER.warning("Modbus: could not send sleep again: %s", err)
+                self._set_sleep_state(sleep_owed=False)
+                return
+            self._slept_at = time.monotonic()
+            self._set_sleep_state(sleep_owed=False)
+        await asyncio.sleep(SLEEP_SETTLE_SECONDS)
+        async with self._command_lock:
+            if await self._is_half_asleep():
+                _LOGGER.warning(
+                    "Modbus: the battery only half fell asleep and keeps "
+                    "draining, also after a second sleep command"
+                )
+
+    async def _write_sleep_command(self, value: int) -> None:
+        await self._write_setting("command", value, 4021, self.sleep_command)
+
+    async def _is_half_asleep(self) -> bool:
+        """Whether the device reports standby while its DC bus is still up.
+        False if unreadable, or awake because something else woke it."""
+        if not await self._read_status():
+            return False
+        voltage = self.status.bus_voltage
+        return (
+            self.status.work_state == WORK_STATE_STANDBY
+            and voltage is not None
+            and voltage > HALF_ASLEEP_BUS_VOLTS
+        )
 
     async def wake_up(self, device_sn: str) -> None:
         """Wake a sleeping device (register 4021)."""
@@ -813,15 +919,12 @@ class HyxiModbusClient:
         """Wake the device and wait until it acts on commands again. False if
         it still doesn't report awake; it then stays marked asleep, so the
         next command wakes it again."""
+        self._cancel_sleep_check()
+        self._set_sleep_state(sleep_owed=False)
         for _ in range(WAKE_ATTEMPTS):
-            await self._write_setting("command", WAKE_COMMAND, 4021, self.sleep_command)
+            await self._write_sleep_command(WAKE_COMMAND)
             await asyncio.sleep(WAKE_SECONDS)
-            try:
-                await self.status.async_update()
-            except Exception as err:  # pylint: disable=broad-exception-caught
-                _LOGGER.debug("Modbus: status unreadable after waking: %s", err)
-                continue
-            if self._reports_awake():
+            if await self._read_status() and self._reports_awake():
                 self._set_sleep_state(asleep=False)
                 return True
         _LOGGER.warning("Modbus: %s", NOT_AWAKE)

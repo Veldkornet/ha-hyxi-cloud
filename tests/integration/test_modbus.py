@@ -21,6 +21,7 @@ from modbus_connection.pytest_plugin import MockModbusConnection
 
 from custom_components.hyxi_cloud.const import (
     DATA_HALO_ASLEEP,
+    DATA_HALO_SLEEP_OWED_AT,
     DOMAIN,
     MODBUS_FAMILY_SIGNATURES,
 )
@@ -2520,7 +2521,9 @@ async def test_an_owed_idle_is_sent_when_something_else_wakes_the_halo(
     await client.set_mode_idle("SN")
     assert client.idle_since is None
 
+    # As if the sleep had settled and its check had run.
     client._slept_at = -math.inf
+    client._cancel_sleep_check()
     with patch.object(client.status, "async_update", side_effect=OSError("timeout")):
         await client.async_read_all()
     assert client.asleep
@@ -2570,9 +2573,7 @@ async def test_a_wake_that_does_not_take_is_retried_and_reported(
     await client.sleep("SN")
     client._unit.input[4101] = 1
     with (
-        patch.object(
-            client.sleep_command, "write", wraps=client.sleep_command.write
-        ) as wake,
+        _written_to_4021(client) as wake,
         patch.object(
             client.status,
             "async_update",
@@ -2592,3 +2593,202 @@ async def test_a_wake_that_does_not_take_is_retried_and_reported(
     client._unit.input[4101] = 6
     await client.wake_up("SN")
     assert not client.asleep
+
+
+@pytest.fixture
+def no_sleep_wait(no_wake_wait):
+    """A sleep command settles at once."""
+    with patch("custom_components.hyxi_cloud.modbus.client.SLEEP_SETTLE_SECONDS", 0):
+        yield
+
+
+def _written_to_4021(client):
+    """Spy on the values written to 4021."""
+    return patch.object(client.sleep_command, "write", wraps=client.sleep_command.write)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("bus", "work_state", "written"),
+    [
+        (4400, 1, [3, 1, 3]),
+        (1000, 1, [3]),
+        (1010, 1, [3, 1, 3]),
+        # Woken by something else: left alone.
+        (4400, 6, [3]),
+    ],
+)
+async def test_a_half_asleep_halo_is_sent_to_sleep_once_more(
+    client, no_sleep_wait, bus, work_state, written
+):
+    """A DC bus still up in standby gets one wake and a second sleep."""
+    client._unit.input[4101] = work_state
+    client._unit.input[4106] = bus
+    with _written_to_4021(client) as write:
+        await client.sleep("SN")
+        await client._sleep_check
+    assert [call.args[1] for call in write.await_args_list] == written
+    assert client.asleep
+
+
+@pytest.mark.asyncio
+async def test_a_command_stops_the_half_sleep_retry(client, no_wake_wait):
+    """Once a command has woken the device, it isn't put back to sleep."""
+    client._unit.input[4101] = 6
+    client._unit.input[4106] = 4400
+    with _written_to_4021(client) as write:
+        await client.sleep("SN")
+        check = client._sleep_check
+        await client.set_mode_charge("SN", 500)
+        with pytest.raises(asyncio.CancelledError):
+            await check
+    assert [call.args[1] for call in write.await_args_list] == [3, 1]
+    assert not client.asleep
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("failure", ["status", "write"])
+async def test_the_half_sleep_check_gives_up_on_a_bus_error(
+    client, no_sleep_wait, failure
+):
+    """An unreadable status or a refused wake ends the check."""
+    client._unit.input[4101] = 1
+    client._unit.input[4106] = 4400
+    await client.sleep("SN")
+    target, method = (
+        (client.status, "async_update")
+        if failure == "status"
+        else (client.sleep_command, "write")
+    )
+    with patch.object(target, method, side_effect=OSError("bus")):
+        await client._sleep_check
+    assert client.asleep
+
+
+@pytest.mark.asyncio
+async def test_a_poll_or_idle_during_the_half_sleep_retry(client, no_wake_wait):
+    """Between the retry's wake and its sleep the device reports awake, which
+    is not something else waking it, and an idle command is written to it."""
+    await client.set_mode_self_consume("SN")
+    client._unit.input[4101] = 1
+    client._unit.input[4106] = 4400
+    seen = []
+
+    async def pass_time(_seconds):
+        client._slept_at = -math.inf
+        if client.sleep_owed and not seen:
+            client._unit.input[4101] = 6
+            await client.async_read_all()
+            await client.set_mode_idle("SN")
+            seen.append((client.asleep, client.idle_pending))
+            client._unit.input[4101] = 1
+
+    with patch("custom_components.hyxi_cloud.modbus.client.asyncio.sleep", pass_time):
+        await client.sleep("SN")
+        await client._sleep_check
+
+    assert seen == [(True, False)]
+    await client.dispatch.async_update()
+    assert client.dispatch.vpp_mode == 0
+    assert client.asleep
+    assert not client.sleep_owed
+
+
+@pytest.mark.asyncio
+async def test_the_half_sleep_retry_idles_a_discharge_before_waking(
+    client, no_sleep_wait
+):
+    """A HALO put to sleep while discharging doesn't resume it for the retry."""
+    await client.set_mode_discharge("SN", 500)
+    client._unit.input[4101] = 1
+    client._unit.input[4106] = 4400
+    await client.sleep("SN")
+    await client._sleep_check
+    await client.dispatch.async_update()
+    assert client.dispatch.vpp_mode == 0
+    assert client.asleep
+
+
+@pytest.mark.asyncio
+async def test_the_half_sleep_retry_leaves_self_consumption_on(client, no_sleep_wait):
+    """Only a forced charge or discharge is idled for the retry."""
+    await client.set_mode_self_consume("SN")
+    client._unit.input[4101] = 1
+    client._unit.input[4106] = 4400
+    await client.sleep("SN")
+    await client._sleep_check
+    await client.dispatch.async_update()
+    assert client.dispatch.vpp_mode == 3
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("refused", "written"), [(1, [1]), (3, [1, 3])])
+async def test_the_half_sleep_retry_gives_up_on_a_refused_write(
+    client, no_sleep_wait, refused, written
+):
+    """One refused wake or sleep ends the retry, leaving nothing owed."""
+    client._unit.input[4101] = 1
+    client._unit.input[4106] = 4400
+    await client.sleep("SN")
+    seen = []
+
+    async def write(_field, value):
+        seen.append(value)
+        if value == refused:
+            raise OSError("bus")
+
+    with patch.object(client.sleep_command, "write", write):
+        await client._sleep_check
+
+    assert seen == written
+    assert not client.sleep_owed
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("age", "sent"), [(60, True), (3600, False)])
+async def test_a_sleep_owed_across_a_restart_is_sent_if_recent(
+    hass, no_sleep_wait, age, sent
+):
+    """A HALO left awake by an interrupted retry is sent back to sleep, unless
+    so long ago that something else may be using it."""
+    entry = _modbus_entry(hass, modbus_family="halo")
+    hass.config_entries.async_update_entry(
+        entry,
+        data={
+            **entry.data,
+            DATA_HALO_ASLEEP: True,
+            DATA_HALO_SLEEP_OWED_AT: time.time() - age,
+        },
+    )
+    connection = _seeded_connection()
+    with patch(
+        "homeassistant.components.modbus.connection.ModbusConnection",
+        return_value=connection,
+    ):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+        client = entry.runtime_data.client
+        if client._sleep_check is not None:
+            await client._sleep_check
+
+    assert (connection.for_unit(1).holding.get(4021) == 3) is sent
+    assert entry.data[DATA_HALO_ASLEEP] is sent
+
+
+@pytest.mark.asyncio
+async def test_unload_stops_the_half_sleep_check(hass, no_wake_wait):
+    """Without battery control, unload sends nothing but still ends the check."""
+    entry = _modbus_entry(hass, modbus_family="halo")
+    with patch(
+        "homeassistant.components.modbus.connection.ModbusConnection",
+        return_value=_seeded_connection(),
+    ):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+        client = entry.runtime_data.client
+        await client.sleep("SN")
+        check = client._sleep_check
+        assert await hass.config_entries.async_unload(entry.entry_id)
+        await hass.async_block_till_done()
+
+    assert check.cancelled()
