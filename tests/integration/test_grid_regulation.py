@@ -121,7 +121,7 @@ class Rig:
             METER, str(self.load - self.battery), force_update=True
         )
 
-    async def step(self, seconds: float = 11, *, battery_read: bool = True) -> None:
+    async def step(self, seconds: float = 16, *, battery_read: bool = True) -> None:
         """Let time pass, take a meter reading and make a decision."""
         self.freezer.tick(timedelta(seconds=seconds))
         self.coordinator.hyxi_metadata["last_success"] = dt_util.utcnow()
@@ -325,7 +325,7 @@ async def test_meter_changes_drive_it(rig: Rig):
     # Neither a reading inside the settle time nor one on target asks for a
     # step.
     assert rig.engine._meter_needs_step(800) is False
-    rig.freezer.tick(timedelta(seconds=11))
+    rig.freezer.tick(timedelta(seconds=16))
     assert rig.engine._meter_needs_step(50) is False
     assert rig.engine._meter_needs_step(800) is True
     rig.engine.stop()
@@ -434,7 +434,7 @@ async def test_a_modbus_halo_gets_the_switch_and_its_settings(hass: HomeAssistan
     for key, value in (
         ("grid_setpoint", 50),
         ("regulation_deadband", 50),
-        ("regulation_settle_time", 10),
+        ("regulation_settle_time", 15),
     ):
         number = lookup_entity_id(hass, entry, "number", sn, f"em_{key}")
         assert float(hass.states.get(number).state) == value
@@ -499,9 +499,9 @@ async def test_waits_for_both_sensors_of_a_split_meter(rig: Rig):
 
     rig.hass.states.async_set("sensor.p1_export", "0")
     await decide(0, "800")
-    await decide(11, "400")
+    await decide(16, "400")
     assert rig.writes == [("discharge", 750)]
-    await decide(10, "400")
+    await decide(15, "400")
     assert rig.writes[-1] == ("discharge", 1100)
 
 
@@ -551,7 +551,7 @@ async def test_readings_from_before_another_command_are_not_used(
 ):
     rig.load = 800
     await rig.step()
-    rig.freezer.tick(timedelta(seconds=11))
+    rig.freezer.tick(timedelta(seconds=16))
     rig.load = 2000
     rig.read_meter()
     if by_protection:
