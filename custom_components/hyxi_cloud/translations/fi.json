@@ -133,6 +133,7 @@
         "description": "Määritä Energianhallinta optimoimaan akun käyttöä aurinkotuotannon, verkkomittarin ja ennustetietojen perusteella. AC-kytketyllä akulla, kuten HALO:lla, ei ole omaa aurinkotuloa: lisää alle aurinkoinvertteriesi tehoanturit, muuten Energianhallinta ei voi ladata sitä aurinkosähköllä. Jos akkusi ei ilmoita kapasiteettiaan (esimerkiksi AC-kytketty HALO), ota alta käyttöön akun kapasiteetin ohitus.",
         "data": {
           "em_p1_entity": "P1-älymittari (tehoanturi)",
+          "em_p1_export_entity": "Verkkoon syötön anturi (valinnainen)",
           "em_extra_pv_entities": "Aurinkoinvertterien teho (ei tämä laite)",
           "em_forecast_entity": "Tämän päivän jäljellä oleva aurinkoennuste (valinnainen)",
           "em_inverter_sn": "Ohjattava invertteri",
@@ -142,6 +143,8 @@
           "em_dry_run": "Testitila (ei API-kutsuja)"
         },
         "data_description": {
+          "em_p1_entity": "Verkkotehosi: positiivinen, kun ostat verkosta, negatiivinen, kun syötät sähköä takaisin. Jos mittarisi ilmoittaa syötön erikseen, valitse tähän ottoanturi ja alle syöttöanturi.",
+          "em_p1_export_entity": "Vain mittareille, jotka ilmoittavat oton ja syötön erikseen. Jätä tyhjäksi, jos yllä oleva anturi ilmoittaa molemmat.",
           "em_extra_pv_entities": "Niiden aurinkoinvertterien tehoanturit, joita tämä laite ei mittaa, kuten SolarEdge. Niiden tuotto lisätään tämän laitteen omaan aurinkotuotantoon, kun Energianhallinta päättää, ladataanko akkua aurinkosähköllä. Käytä antureita, jotka päivittyvät muutaman sekunnin välein."
         }
       }

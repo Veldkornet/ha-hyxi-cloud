@@ -2264,27 +2264,26 @@ async def test_engine_on_p1_change_edge_cases(hass: HomeAssistant):
     trigger for sustained high load."""
     engine, coordinator, _entry = _make_engine(hass)
 
-    # Missing/placeholder new_state -> no-op, nothing buffered
+    # Missing or unavailable meter -> no-op, nothing buffered
     event = MagicMock()
-    event.data = {"new_state": None}
     engine._on_p1_change(event)
     assert len(engine._p1_buffer) == 0
 
-    event.data = {"new_state": MagicMock(state="unavailable")}
+    hass.states.async_set("sensor.p1_meter", "unavailable")
     engine._on_p1_change(event)
     assert len(engine._p1_buffer) == 0
 
     # A stale reading outside the smoothing window gets trimmed
     with patch.object(engine, "_get_param", return_value=60):
         engine._p1_buffer.append((time.monotonic() - 999, 100.0))
-        event.data = {"new_state": MagicMock(state="250.0")}
+        hass.states.async_set("sensor.p1_meter", "250.0")
         engine._on_p1_change(event)
     assert all(v == 250.0 for _, v in engine._p1_buffer)  # the stale entry is gone
 
     # Engine not enabled -> stops right after buffering, no fast-path trigger
     coordinator.data["SN123"]["metrics"]["home_load"] = "9999.0"
     with patch.object(engine, "_make_decision", new=AsyncMock()) as mock_decision:
-        event.data = {"new_state": MagicMock(state="300.0")}
+        hass.states.async_set("sensor.p1_meter", "300.0")
         engine._on_p1_change(event)
         await hass.async_block_till_done()
         mock_decision.assert_not_called()
@@ -2293,7 +2292,7 @@ async def test_engine_on_p1_change_edge_cases(hass: HomeAssistant):
     engine.start()
     with patch.object(engine, "_make_decision", new=AsyncMock()) as mock_decision:
         engine._last_fast_path_trigger = 0
-        event.data = {"new_state": MagicMock(state="300.0")}
+        hass.states.async_set("sensor.p1_meter", "300.0")
         engine._on_p1_change(event)
         await hass.async_block_till_done()
         mock_decision.assert_called_once()

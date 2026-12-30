@@ -133,6 +133,7 @@
         "description": "Configure the Energy Manager to optimize battery usage based on solar production, grid meter, and forecast data. An AC-coupled battery such as a HALO has no solar input of its own: add your solar inverters' power sensors below, or the Energy Manager can't charge it from solar. If your battery doesn't report its capacity (such as an AC-coupled HALO), turn on the capacity override below.",
         "data": {
           "em_p1_entity": "P1 Smart Meter (power sensor)",
+          "em_p1_export_entity": "Grid Export Sensor (optional)",
           "em_extra_pv_entities": "Solar Inverters' Power (not this device)",
           "em_forecast_entity": "Solar Forecast Remaining Today (optional)",
           "em_inverter_sn": "Inverter to Control",
@@ -142,6 +143,8 @@
           "em_dry_run": "Dry-Run Mode (no API calls)"
         },
         "data_description": {
+          "em_p1_entity": "Your grid power: positive when you buy from the grid, negative when you send power back. If your meter reports export separately, choose the import sensor here and the export sensor below.",
+          "em_p1_export_entity": "Only for meters that report import and export separately. Leave empty if the sensor above reports both.",
           "em_extra_pv_entities": "Power sensors of solar inverters this device doesn't measure, such as a SolarEdge. Their output is added to this device's own PV when the Energy Manager decides whether to charge the battery from solar. Use sensors that update every few seconds."
         }
       }

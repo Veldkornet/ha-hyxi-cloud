@@ -12,6 +12,7 @@ from custom_components.hyxi_cloud.const import (
     CONF_EM_FORECAST_POWER_ENTITY,
     CONF_EM_INVERTER_SN,
     CONF_EM_P1_ENTITY,
+    CONF_EM_P1_EXPORT_ENTITY,
     default_entry_options,
 )
 from tests.integration.entries import cloud_entry, serve_devices
@@ -53,15 +54,16 @@ def _suggested(form: dict, field: str):
     )
 
 
-async def _submit_energy_manager(hass: HomeAssistant, form: dict, other_pv: list[str]):
-    """Submit the Energy Manager's settings, leaving the forecast empty."""
+async def _submit_energy_manager(hass: HomeAssistant, form: dict, fields: dict):
+    """Submit the Energy Manager's settings with `fields` over the usual ones,
+    leaving the forecast empty."""
     result = await hass.config_entries.options.async_configure(
         form["flow_id"],
         {
             CONF_EM_P1_ENTITY: "sensor.p1_meter",
-            CONF_EM_EXTRA_PV_ENTITIES: other_pv,
             CONF_EM_INVERTER_SN: "SN_HYB",
             CONF_EM_DRY_RUN: True,
+            **fields,
         },
     )
     await hass.async_block_till_done()
@@ -86,17 +88,76 @@ async def test_other_pv_inverters_are_saved_and_reach_the_engine(
 
     form = await _open_energy_manager(hass, entry)
     assert _suggested(form, CONF_EM_EXTRA_PV_ENTITIES) is None
-    await _submit_energy_manager(hass, form, ["sensor.solaredge_power"])
+    await _submit_energy_manager(
+        hass, form, {CONF_EM_EXTRA_PV_ENTITIES: ["sensor.solaredge_power"]}
+    )
 
     assert entry.options[CONF_EM_EXTRA_PV_ENTITIES] == ["sensor.solaredge_power"]
     assert entry.runtime_data.engine._extra_pv_entities == ("sensor.solaredge_power",)
 
     form = await _open_energy_manager(hass, entry)
     assert _suggested(form, CONF_EM_EXTRA_PV_ENTITIES) == ["sensor.solaredge_power"]
-    await _submit_energy_manager(hass, form, [])
+    await _submit_energy_manager(hass, form, {CONF_EM_EXTRA_PV_ENTITIES: []})
 
     assert CONF_EM_EXTRA_PV_ENTITIES not in entry.options
     assert entry.runtime_data.engine._extra_pv_entities == ()
+
+
+@pytest.mark.asyncio
+@pytest.mark.usefixtures("cloud_battery_control")
+async def test_separate_export_sensor_is_subtracted_from_import(
+    hass: HomeAssistant, client
+):
+    """With an export sensor chosen, the engine reads import minus export,
+    in W whatever the units, and has no reading while either is unavailable.
+    Clearing the field goes back to the single sensor."""
+    entry = cloud_entry(hass)
+    hass.config_entries.async_update_entry(
+        entry, options={"enable_battery_control": True}
+    )
+    serve_devices(client, {"SN_HYB": HYBRID})
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    async def submit(fields):
+        form = await _open_energy_manager(hass, entry)
+        await _submit_energy_manager(
+            hass, form, {CONF_EM_P1_ENTITY: "sensor.p1_import", **fields}
+        )
+        return entry.runtime_data.engine
+
+    def meter(name, value, unit="W"):
+        hass.states.async_set(f"sensor.p1_{name}", value, {"unit_of_measurement": unit})
+
+    engine = await submit({CONF_EM_P1_EXPORT_ENTITY: "sensor.p1_export"})
+    assert entry.options[CONF_EM_P1_EXPORT_ENTITY] == "sensor.p1_export"
+
+    meter("import", "0.2", "kW")
+    meter("export", "0", "kW")
+    await hass.async_block_till_done()
+    assert engine._get_p1() == 200.0
+    meter("import", "0", "kW")
+    meter("export", "1.5", "kW")
+    await hass.async_block_till_done()
+    assert engine._get_p1() == -1500.0
+    # The export sensor's own changes reach the rolling average too.
+    assert engine._p1_buffer[-1][1] == -1500.0
+    meter("export", "-300")
+    assert engine._get_p1() == -300.0
+
+    meter("export", "unavailable")
+    assert engine._read_p1() is None
+    assert engine._get_p1() == 0.0
+
+    engine = await submit({CONF_EM_P1_EXPORT_ENTITY: "sensor.p1_import"})
+    meter("import", "800")
+    assert engine._get_p1() == 800.0
+
+    engine = await submit({})
+    assert CONF_EM_P1_EXPORT_ENTITY not in entry.options
+    meter("import", "400")
+    meter("export", "900")
+    assert engine._get_p1() == 400.0
 
 
 @pytest.mark.asyncio
