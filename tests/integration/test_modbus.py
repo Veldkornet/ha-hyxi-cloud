@@ -105,7 +105,7 @@ INPUT_REGISTERS: dict[int, int] = {
     4990: 3298,
     4995: 240,
     4996: 228,
-    5020: 100,  # battery capacity, Ah -- not the cloud's kWh
+    5020: 3133,  # battery capacity, Wh
     **_spread(5021, 3000),
     **_spread(5023, 3000),
 }
@@ -227,9 +227,9 @@ async def test_battery_detail_registers_decode_into_metrics(client):
 
     assert metrics["bmsState"] == 5
     assert not {"batAlarm1", "batAlarm2", "batAlarm3"} & metrics.keys()
-    # Ah, not the cloud's kWh -- see HaloBattery.capacity_ah's docstring.
-    assert metrics["batCapacityAh"] == 100
-    assert "batCap" not in metrics
+    # Register 5020 is in Wh; published in the cloud's kWh.
+    assert metrics["batCap"] == 3.133
+    assert "batCapacityAh" not in metrics
 
     # bat_charge_total/bat_discharge_total alias the same register as
     # totalEchg/totalEdchg and batCharge/batDisCharge -- three cloud-API
@@ -1081,9 +1081,46 @@ async def test_setup_removes_stale_bms_alarm_sensors(hass):
         await hass.async_block_till_done()
 
     assert all(registry.async_get(entity_id) is None for entity_id in stale)
-    assert registry.async_get_entity_id(
-        "sensor", DOMAIN, f"hyxi_modbus_{sn}_batCapacityAh"
+    assert registry.async_get_entity_id("sensor", DOMAIN, f"hyxi_modbus_{sn}_batCap")
+
+
+@pytest.mark.asyncio
+async def test_halo_battery_capacity_is_shown_in_kwh_and_used_by_the_em(hass):
+    """Register 5020's watt-hours reach the capacity sensor and the Energy
+    Manager, and the former "Ah" sensor is removed."""
+    entry = _modbus_entry(
+        hass, modbus_family="halo", options={"enable_battery_control": True}
     )
+    # A new connection each time one is opened: a closed one stays closed.
+    with patch(
+        "homeassistant.components.modbus.connection.ModbusConnection",
+        side_effect=lambda *args, **kwargs: _seeded_connection(),
+    ):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+        sn = next(iter(entry.runtime_data.data))
+        registry = er.async_get(hass)
+        former = registry.async_get_or_create(
+            "sensor",
+            DOMAIN,
+            f"hyxi_modbus_{sn}_batCapacityAh",
+            config_entry=entry,
+        ).entity_id
+        hass.config_entries.async_update_entry(
+            entry,
+            options={**entry.options, "em_enabled": True, "em_inverter_sn": sn},
+        )
+        assert await hass.config_entries.async_reload(entry.entry_id)
+        await hass.async_block_till_done()
+
+    assert registry.async_get(former) is None
+    capacity = registry.async_get_entity_id(
+        "sensor", DOMAIN, f"hyxi_modbus_{sn}_batCap"
+    )
+    state = hass.states.get(capacity)
+    assert float(state.state) == 3.13  # shown to two decimals
+    assert state.attributes["unit_of_measurement"] == "kWh"
+    assert entry.runtime_data.engine._get_battery_capacity() == 3133
 
 
 def _seeded_hybrid_connection() -> MockModbusConnection:

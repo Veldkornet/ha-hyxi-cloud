@@ -80,6 +80,7 @@ from .migrations import (
     _remove_bms_alarm_sensors,
     _remove_forecast_power_option,
     _remove_legacy_select_entities,
+    _remove_modbus_capacity_ah_sensor,
     _remove_purge_subscriptions_button,
     _remove_unreported_sensors,
     _remove_work_mode_sensor_for_modbus,
@@ -297,6 +298,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: HyxiConfigEntry) -> bool
 
     _remove_legacy_select_entities(hass, entry, coordinator.data)
     _remove_purge_subscriptions_button(hass, entry)
+    _remove_modbus_capacity_ah_sensor(hass, entry)
     _migrate_vpp_dispatch_to_work_mode(hass, entry, coordinator.data)
     _migrate_battery_sensor_unique_ids(hass, entry, coordinator.data)
     _merge_duplicate_battery_energy_sensors(hass, entry)

@@ -189,6 +189,11 @@ def _to_watts(kilowatts: float | None) -> float | None:
     return None if kilowatts is None else round(kilowatts * 1000, 3)
 
 
+def _wh_to_kwh(watt_hours: int | None) -> float | None:
+    """Convert a Wh register to the kWh the metric vocabulary uses."""
+    return None if watt_hours is None else watt_hours / 1000
+
+
 def _enabled_when(raw: int | None, *, enabled_value: int) -> bool | None:
     """Resolve a raw 0/1 register to plain "enabled" boolean semantics, or
     None if the register wasn't read (rather than a real False).
@@ -732,7 +737,7 @@ class HyxiModbusClient:
             "batVcl": self.battery.cell_voltage_min,
             "batTch": self.battery.cell_temperature_max,
             "batTcl": self.battery.cell_temperature_min,
-            "batCapacityAh": self.battery.capacity_ah,
+            "batCap": _wh_to_kwh(self.battery.capacity_wh),
             "maxChargePower": _to_watts(self.battery.max_charge_power),
             "maxDischargePower": _to_watts(self.battery.max_discharge_power),
             # Current settings-register values, for number entities to show
