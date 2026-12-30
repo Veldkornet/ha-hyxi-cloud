@@ -1741,6 +1741,7 @@ async def test_engine_check_export_limit_branches(hass: HomeAssistant):
         options={"em_dry_run": True},
         model="H5K-LS",  # single-phase
     )
+    hass.states.async_set("sensor.p1_meter", "0")
     registry = er.async_get(hass)
     s_kwargs = {
         "home_load": 0,
@@ -1854,6 +1855,18 @@ async def test_engine_check_export_limit_branches(hass: HomeAssistant):
         engine._current_mode = "self_consume"
         engine._set_decision("idle")
         assert await engine._check_export_limit(s) is False
+
+    # No meter reading -> a curtailment stays, however long export limiting
+    # has nothing to go on
+    hass.states.async_set("sensor.p1_meter", "unavailable")
+    engine._pv_curtailed = True
+    with patch.object(engine, "_get_param", return_value=500.0):
+        with patch.object(
+            engine, "_set_peak_shaving", new=AsyncMock(return_value=True)
+        ) as mock_shave:
+            assert await engine._check_export_limit(s) is False
+            mock_shave.assert_not_called()
+    assert engine._pv_curtailed is True
 
 
 @pytest.mark.asyncio
@@ -2278,7 +2291,7 @@ async def test_engine_on_p1_change_edge_cases(hass: HomeAssistant):
         engine._p1_buffer.append((time.monotonic() - 999, 100.0))
         hass.states.async_set("sensor.p1_meter", "250.0")
         engine._on_p1_change(event)
-    assert all(v == 250.0 for _, v in engine._p1_buffer)  # the stale entry is gone
+    assert [v for _, v in engine._p1_buffer] == [250.0]  # the stale entry is gone
 
     # Engine not enabled -> stops right after buffering, no fast-path trigger
     coordinator.data["SN123"]["metrics"]["home_load"] = "9999.0"

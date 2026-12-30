@@ -1322,6 +1322,11 @@ class EnergyManagerEngine:
                 await self._release_pv_curtailment()
             return False
 
+        # Without a meter reading there is no knowing that export is back
+        # within the limit, so any curtailment stays.
+        if self._read_p1() is None:
+            return False
+
         # P1 negative = exporting; check if export exceeds limit
         if s.p1 < -max_export:
             await self._handle_export_exceeded(s, max_export)
