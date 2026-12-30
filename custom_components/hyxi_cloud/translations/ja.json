@@ -862,6 +862,15 @@
       "em_bottomout_cooldown": {
         "name": "底値クールダウン"
       },
+      "em_grid_setpoint": {
+        "name": "系統電力の目標値"
+      },
+      "em_regulation_deadband": {
+        "name": "調整の不感帯"
+      },
+      "em_regulation_settle_time": {
+        "name": "調整の整定時間"
+      },
       "em_max_grid_export": {
         "name": "最大系統輸出"
       },
@@ -893,6 +902,9 @@
       },
       "em_night_mode": {
         "name": "夜間モード"
+      },
+      "em_active_grid_regulation": {
+        "name": "系統電力の自動調整"
       },
       "em_sleep_when_idle": {
         "name": "アイドル時にスリープ"

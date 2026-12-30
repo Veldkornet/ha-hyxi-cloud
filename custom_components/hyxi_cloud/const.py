@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Mapping
+from datetime import timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
 
@@ -858,8 +859,26 @@ EM_DEFAULTS: dict[str, int | float] = {
     "bottomout_cooldown": 300,
     "p1_smoothing_period": 60,
     "max_grid_export": 0,
+    "grid_setpoint": 50,
+    "regulation_deadband": 50,
+    "regulation_settle_time": 10,
 }
 EM_LOOP_INTERVAL = 15  # seconds
+
+# Grid regulation: the meter sensors must have reported within this long, or
+# the battery is held idle.
+REGULATION_METER_TIMEOUT = timedelta(seconds=60)
+# The metric holding the battery's own power limit, per direction.
+MAX_POWER_METRICS = {"charge": "maxChargePower", "discharge": "maxDischargePower"}
+# EM number parameters that only grid regulation reads.
+REGULATION_PARAMS = ("grid_setpoint", "regulation_deadband", "regulation_settle_time")
+
+
+def supports_grid_regulation(entry: Any, device_type: str) -> bool:
+    """Whether the Energy Manager can drive this device's power from the grid
+    meter itself: a HALO over local Modbus."""
+    return is_modbus_entry(entry) and device_type == "micro_ess"
+
 
 # Bounds for the adaptive avg_night_consumption parameter. Shared between
 # number.py's EM_NUMBER_DEFS entry (the user-facing slider's declared

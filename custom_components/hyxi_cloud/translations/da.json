@@ -862,6 +862,15 @@
       "em_bottomout_cooldown": {
         "name": "Bundpunkt Nedkølingstid"
       },
+      "em_grid_setpoint": {
+        "name": "Netsætpunkt"
+      },
+      "em_regulation_deadband": {
+        "name": "Reguleringens dødbånd"
+      },
+      "em_regulation_settle_time": {
+        "name": "Reguleringens indsvingningstid"
+      },
       "em_max_grid_export": {
         "name": "Maks Netudledning"
       },
@@ -893,6 +902,9 @@
       },
       "em_night_mode": {
         "name": "Natfunktion"
+      },
+      "em_active_grid_regulation": {
+        "name": "Aktiv netregulering"
       },
       "em_sleep_when_idle": {
         "name": "Dvale ved inaktivitet"

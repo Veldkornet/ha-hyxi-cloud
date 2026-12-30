@@ -23,7 +23,10 @@ from .const import (
     CONF_EM_INVERTER_SN,
     DOMAIN,
     EM_DEFAULTS,
+    MAX_POWER_METRICS,
+    REGULATION_PARAMS,
     detect_phase_type,
+    device_type_of,
     device_unique_id,
     get_raw_device_code,
     is_battery_control_enabled,
@@ -31,6 +34,7 @@ from .const import (
     is_modbus_entry,
     mask_sn,
     normalize_device_type,
+    supports_grid_regulation,
 )
 from .coordinator import HyxiConfigEntry
 from .entity import SettingsSyncMixin, device_entities, device_info
@@ -44,10 +48,6 @@ _LOGGER = logging.getLogger(__name__)
 _LOG_RESTORE_FAILED = "Could not restore %s from state %r"
 _LOG_VALUE_CHANGED = "%s changed: %s -> %s"
 
-_MAX_POWER_KEYS = {
-    "charge": "maxChargePower",
-    "discharge": "maxDischargePower",
-}
 
 # Shared by multiple HyxiSettingNumberDef entries below.
 _ICON_TRANSMISSION_TOWER_EXPORT = "mdi:transmission-tower-export"
@@ -301,6 +301,9 @@ EM_NUMBER_DEFS: list[EMNumberDef] = [
     EMNumberDef("bottomout_cooldown", "s", 60, 900, 30, "mdi:timer-alert"),
     EMNumberDef("p1_smoothing_period", "s", 1, 300, 1, "mdi:chart-timeline-variant"),
     EMNumberDef("max_grid_export", "W", 0, 10000, 100, _ICON_TRANSMISSION_TOWER_EXPORT),
+    EMNumberDef("grid_setpoint", "W", -500, 2000, 10, "mdi:transmission-tower"),
+    EMNumberDef("regulation_deadband", "W", 20, 500, 10, "mdi:arrow-collapse-vertical"),
+    EMNumberDef("regulation_settle_time", "s", 2, 60, 1, "mdi:timer-sync-outline"),
 ]
 
 
@@ -415,6 +418,10 @@ def _build_em_numbers(
         # max_grid_export only relevant for single-phase export limiting
         if numdef.key == "max_grid_export" and not em_is_single_phase:
             continue
+        if numdef.key in REGULATION_PARAMS and not supports_grid_regulation(
+            entry, device_type_of(em_dev_data)
+        ):
+            continue
         entities.append(EMParameterNumber(coordinator, em_sn, numdef))
     return entities
 
@@ -451,7 +458,7 @@ class HyxiPowerNumber(
         )
         self._attr_translation_key = f"{direction}_power"
         metrics = dev_data.get("metrics") or {}
-        metric_key = _MAX_POWER_KEYS.get(direction, "")
+        metric_key = MAX_POWER_METRICS.get(direction, "")
         self._attr_native_max_value = _safe_int(metrics.get(metric_key), 10000)
         self._attr_native_value = 100
         self._attr_device_info = device_info(sn, dev_data)
@@ -467,7 +474,7 @@ class HyxiPowerNumber(
             "metrics"
         ) or {}
         if maximum := _safe_int(
-            metrics.get(_MAX_POWER_KEYS.get(self._direction, "")), 0
+            metrics.get(MAX_POWER_METRICS.get(self._direction, "")), 0
         ):
             self._attr_native_max_value = maximum
             if (value := self._attr_native_value) is not None:

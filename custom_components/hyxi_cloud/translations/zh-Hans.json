@@ -862,6 +862,15 @@
       "em_bottomout_cooldown": {
         "name": "触底冷却时间"
       },
+      "em_grid_setpoint": {
+        "name": "电网设定值"
+      },
+      "em_regulation_deadband": {
+        "name": "调节死区"
+      },
+      "em_regulation_settle_time": {
+        "name": "调节稳定时间"
+      },
       "em_max_grid_export": {
         "name": "最大电网输出"
       },
@@ -893,6 +902,9 @@
       },
       "em_night_mode": {
         "name": "夜间模式"
+      },
+      "em_active_grid_regulation": {
+        "name": "主动电网调节"
       },
       "em_sleep_when_idle": {
         "name": "空闲时休眠"

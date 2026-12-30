@@ -862,6 +862,15 @@
       "em_bottomout_cooldown": {
         "name": "Délai de récupération creux"
       },
+      "em_grid_setpoint": {
+        "name": "Consigne réseau"
+      },
+      "em_regulation_deadband": {
+        "name": "Bande morte de régulation"
+      },
+      "em_regulation_settle_time": {
+        "name": "Temps de stabilisation de la régulation"
+      },
       "em_max_grid_export": {
         "name": "Export réseau max"
       },
@@ -893,6 +902,9 @@
       },
       "em_night_mode": {
         "name": "Mode Nuit"
+      },
+      "em_active_grid_regulation": {
+        "name": "Régulation active du réseau"
       },
       "em_sleep_when_idle": {
         "name": "Veille en cas d'inactivité"

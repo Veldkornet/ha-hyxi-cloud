@@ -307,7 +307,9 @@ async def test_async_setup_entry_adds_em_numbers():
     # One EMParameterNumber per EM_NUMBER_DEFS entry, except max_grid_export
     # which is single-phase only and this device is three-phase.
     assert "em_max_grid_export" not in em_keys
-    assert len(em_entities) == len(number_mod.EM_NUMBER_DEFS) - 1
+    # The grid regulation parameters are a HALO's only.
+    others = len(number_mod.EM_NUMBER_DEFS) - len(number_mod.REGULATION_PARAMS)
+    assert len(em_entities) == others - 1
 
 
 @pytest.mark.asyncio
@@ -341,7 +343,8 @@ async def test_async_setup_entry_adds_em_numbers_single_phase_includes_export():
     em_keys = {e._attr_translation_key for e in em_entities}
 
     assert "em_max_grid_export" in em_keys
-    assert len(em_entities) == len(number_mod.EM_NUMBER_DEFS)
+    others = len(number_mod.EM_NUMBER_DEFS) - len(number_mod.REGULATION_PARAMS)
+    assert len(em_entities) == others
 
 
 def test_hyxi_power_number_init():

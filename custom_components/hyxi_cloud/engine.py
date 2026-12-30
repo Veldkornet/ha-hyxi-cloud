@@ -23,12 +23,21 @@ import time
 from collections import deque
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
 from homeassistant.components import persistent_notification
-from homeassistant.const import ATTR_UNIT_OF_MEASUREMENT, UnitOfPower
-from homeassistant.core import CALLBACK_TYPE, HomeAssistant, State, callback
+from homeassistant.const import (
+    ATTR_UNIT_OF_MEASUREMENT,
+    UnitOfPower,
+)
+from homeassistant.core import (
+    CALLBACK_TYPE,
+    HassJob,
+    HomeAssistant,
+    State,
+    callback,
+)
 from homeassistant.helpers import entity_platform
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import issue_registry as ir
@@ -49,6 +58,8 @@ from .const import (
     DOMAIN,
     EM_DEFAULTS,
     EM_LOOP_INTERVAL,
+    MAX_POWER_METRICS,
+    REGULATION_METER_TIMEOUT,
     detect_phase_type,
     device_unique_id,
     get_raw_device_code,
@@ -210,6 +221,12 @@ class EnergyManagerEngine:
         self._verify_tasks: set[asyncio.Task] = set()
         self._last_sent_power: dict[str, int] = {"charge": 0, "discharge": 0}
 
+        # Grid regulation: when it last wrote, and whether the battery's mode
+        # is one it set.
+        self._regulation_written_at: datetime | None = None
+        self._regulating: bool = False
+        self._unsub_shutdown: CALLBACK_TYPE | None = None
+
         # PV curtailment state (peak shaving stop/hold cycling)
         self._pv_curtailed: bool = False
         self._last_pv_curtail_toggle: float = -999999.0
@@ -237,8 +254,12 @@ class EnergyManagerEngine:
             return "stale"
         if self._last_decision == "error":
             return "error"
+        # Grid regulation doesn't wait out the mode-switch cooldown.
         cooldown = self._get_param("mode_switch_cooldown")
-        if (time.monotonic() - self._last_mode_switch) < cooldown:
+        if (
+            not self.regulation_on
+            and (time.monotonic() - self._last_mode_switch) < cooldown
+        ):
             return "cooldown"
         if self.dry_run:
             return "dry_run"
@@ -331,6 +352,13 @@ class EnergyManagerEngine:
                 )
             )
 
+        # A shutdown keeps the battery's mode, and nothing would correct a
+        # regulated power until Home Assistant is back. A shutdown job runs
+        # before the stop event, which closes the Modbus connection.
+        self._unsub_shutdown = self._hass.async_add_shutdown_job(
+            HassJob(self._async_on_ha_stop)
+        )
+
         # Hourly night consumption estimate
         self._unsub_listeners.append(
             async_track_time_interval(
@@ -348,6 +376,9 @@ class EnergyManagerEngine:
             return
 
         self._enabled = False
+        if self._unsub_shutdown:
+            self._unsub_shutdown()
+            self._unsub_shutdown = None
         for unsub in self._unsub_listeners:
             unsub()
         self._unsub_listeners.clear()
@@ -747,14 +778,23 @@ class EnergyManagerEngine:
             return await client.set_mode_self_consume(self._sn)
         return None
 
-    def _record_dry_run_mode(self, mode: str, power_w: int | None) -> None:
+    def _note_switched(self, immediate: bool) -> None:
+        """Start the mode-switch cooldown, unless regulation made the switch:
+        the other branches must be able to take over from it at once."""
+        if not immediate:
+            self._last_mode_switch = time.monotonic()
+            self._regulating = False
+
+    def _record_dry_run_mode(
+        self, mode: str, power_w: int | None, *, immediate: bool
+    ) -> None:
         """Log and track the mode a dry run would have sent, and fire the
         mode-changed event for it."""
         action = f"{mode} @ {power_w}W" if power_w else mode
         _LOGGER.info(
             "EM DRY-RUN: Would set mode -> %s for %s", action, mask_sn(self._sn)
         )
-        self._last_mode_switch = time.monotonic()
+        self._note_switched(immediate)
         prev_mode = self._current_mode
         self._current_mode = mode
         # A dry run sends nothing, so any trace_id from an earlier
@@ -774,10 +814,13 @@ class EnergyManagerEngine:
         )
         self._notify_sensors()
 
-    async def _set_mode(self, mode: str, power_w: int | None = None) -> bool:
-        """Set operating mode via direct API call with cooldown enforcement."""
+    async def _set_mode(
+        self, mode: str, power_w: int | None = None, *, immediate: bool = False
+    ) -> bool:
+        """Set operating mode via direct API call, after the mode-switch
+        cooldown unless `immediate`."""
         cooldown = self._get_param("mode_switch_cooldown")
-        if (time.monotonic() - self._last_mode_switch) < cooldown:
+        if not immediate and (time.monotonic() - self._last_mode_switch) < cooldown:
             _LOGGER.debug("EM: Mode switch to %s blocked by cooldown", mode)
             return False
         if self._not_forwarded_paused("mode"):
@@ -787,7 +830,7 @@ class EnergyManagerEngine:
             power_w = int(max(1, min(power_w or 100, 10000)))
 
         if self.dry_run:
-            self._record_dry_run_mode(mode, power_w)
+            self._record_dry_run_mode(mode, power_w, immediate=immediate)
             return True
 
         protection = self._get_protection_controller()
@@ -801,7 +844,7 @@ class EnergyManagerEngine:
                 _LOGGER.error("EM: Unknown mode: %s", mode)
                 return False
 
-            self._last_mode_switch = time.monotonic()
+            self._note_switched(immediate)
             self._not_forwarded.forwarded("mode")
             if protection is not None and protection.superseded(seq):
                 # A newer protection send landed first and has already
@@ -876,10 +919,16 @@ class EnergyManagerEngine:
         self._last_action = f"{action} not forwarded by HYXI"
         self._notify_sensors()
 
-    async def _adjust_power(self, direction: str, target_w: int) -> bool:
-        """Adjust charge/discharge power and resend command to inverter."""
+    async def _adjust_power(
+        self, direction: str, target_w: int, *, immediate: bool = False
+    ) -> bool:
+        """Adjust charge/discharge power and resend command to inverter.
+        `immediate` skips the adjust cooldown and the change threshold."""
         adjust_cooldown = self._get_param("power_adjust_cooldown")
-        if (time.monotonic() - self._last_power_adjust) < adjust_cooldown:
+        if (
+            not immediate
+            and (time.monotonic() - self._last_power_adjust) < adjust_cooldown
+        ):
             return False
         if self._not_forwarded_paused("mode"):
             return False
@@ -889,7 +938,11 @@ class EnergyManagerEngine:
 
         # Check if power actually changed enough
         current_power = self._get_current_power_setting(direction)
-        if abs(target_w - current_power) <= threshold and target_w > 100:
+        if (
+            not immediate
+            and abs(target_w - current_power) <= threshold
+            and target_w > 100
+        ):
             return False
 
         if self.dry_run:
@@ -918,7 +971,9 @@ class EnergyManagerEngine:
             else:
                 response = await client.set_mode_discharge(self._sn, target_w)
 
-            self._last_power_adjust = time.monotonic()
+            if not immediate:
+                self._last_power_adjust = time.monotonic()
+                self._regulating = False
             self._not_forwarded.forwarded("mode")
             if protection is not None and protection.superseded(seq):
                 return False
@@ -1088,6 +1143,205 @@ class EnergyManagerEngine:
             return self._get_ha_state_float(entity_id, 0)
         return 0
 
+    # ── Grid regulation ─────────────────────────────────────────────────
+
+    @property
+    def regulation_on(self) -> bool:
+        """Whether the "Active grid regulation" switch is on."""
+        entity_id = self._find_entity_id("switch", "em_active_grid_regulation")
+        return self._get_ha_state_bool(entity_id, False)
+
+    def _fresh_meter(self) -> tuple[float, datetime, datetime] | None:
+        """The grid power in W and when its sensors reported, oldest and
+        newest, or None without a recent reading."""
+        power = self._read_p1()
+        if power is None:
+            return None
+        states = [
+            self._hass.states.get(entity_id)
+            for entity_id in (self._p1_entity, self._p1_export_entity)
+            if entity_id
+        ]
+        reports = [state.last_reported for state in states if state]
+        # Stale only when neither reports: a sensor whose value holds still
+        # may not report again.
+        if dt_util.utcnow() - max(reports) > REGULATION_METER_TIMEOUT:
+            return None
+        return power, min(reports), max(reports)
+
+    def _commanded_power(self) -> float:
+        """The power last commanded: positive discharging, negative charging.
+        A dry run commands none."""
+        if self.dry_run:
+            return 0.0
+        if self._current_mode == "discharge":
+            return self._get_current_power_setting("discharge")
+        if self._current_mode == "charge":
+            return -self._get_current_power_setting("charge")
+        return 0.0
+
+    def _delivered_power(self, settled_at: datetime | None) -> float:
+        """_commanded_power, lowered to the measured battery power when a poll
+        taken after the command settled shows the battery delivering less."""
+        commanded = self._commanded_power()
+        polled = self._coordinator.hyxi_metadata.get("last_success")
+        if not commanded or not settled_at or not polled or polled < settled_at:
+            return commanded
+        # Only the size is used: the register's sign isn't documented.
+        measured = abs(self._get_coordinator_metric("batP", abs(commanded)))
+        if measured + max(200.0, abs(commanded) * 0.2) >= abs(commanded):
+            return commanded
+        return measured if commanded > 0 else -measured
+
+    def _direction_allowed(
+        self, direction: str, soc: float, allow_discharge: bool
+    ) -> bool:
+        """Whether SOC limits and battery protection allow this direction."""
+        protection = self._get_protection_controller()
+        if direction == "charge":
+            if protection and protection.should_block_manual_charge():
+                return False
+            return soc < self._get_protection_param("soc_max", 90)
+        if not allow_discharge:
+            return False
+        if protection and protection.should_block_manual_discharge():
+            return False
+        if self._protection_holds_low_soc():
+            return False
+        return soc > self._get_protection_param("soc_min", 20)
+
+    def _grid_charge_allowed(self) -> bool:
+        """Whether the user permits charging from the grid."""
+        entity_id = self._find_entity_id("switch", "em_grid_charge_allowed")
+        return self._get_ha_state_bool(entity_id)
+
+    def _max_power(self, direction: str) -> float:
+        """The lower of the EM's power limit and the battery's own."""
+        limit = self._get_param(f"max_{direction}_power")
+        own = self._get_coordinator_metric(MAX_POWER_METRICS[direction], 0)
+        return min(limit, own) if own > 0 else limit
+
+    def _grid_setpoint(self, current: float) -> float:
+        """The grid power to steer to, with the battery at `current`."""
+        setpoint = self._get_param("grid_setpoint")
+        if current < 0 and not self._grid_charge_allowed():
+            # Charging toward an import would buy it.
+            return min(setpoint, 0.0)
+        return setpoint
+
+    def _meter_needs_step(self, p1: float) -> bool:
+        """Whether a meter reading is worth a step ahead of the loop: the
+        last write has settled and the grid is off its setpoint."""
+        written = self._regulation_written_at
+        settle = timedelta(seconds=self._get_param("regulation_settle_time"))
+        if written and dt_util.utcnow() - written < settle:
+            return False
+        error = abs(p1 - self._grid_setpoint(self._commanded_power()))
+        return error > self._get_param("regulation_deadband")
+
+    async def _regulate_idle(self, decision: str) -> None:
+        """Hold the battery, unless it already is."""
+        self._set_decision(decision)
+        if self._current_mode != "idle":
+            await self._set_mode("idle", immediate=True)
+            self._regulation_written_at = dt_util.utcnow()
+
+    async def _regulate(self, soc: float, *, allow_discharge: bool = True) -> None:
+        """Steer the battery so the grid meter settles on the grid setpoint.
+
+        The meter already includes what the battery is doing, so its error
+        from the setpoint is added to the power already flowing. After a
+        write, nothing more changes until the meter has reported a settle
+        time later, so one error isn't corrected twice.
+        """
+        self._regulating = True
+        meter = self._fresh_meter()
+        if meter is None:
+            if self._current_mode in ("charge", "discharge"):
+                await self._regulate_idle("grid_regulation_no_meter")
+            else:
+                self._set_decision("grid_regulation_no_meter")
+            return
+        p1, oldest, newest = meter
+
+        settle = timedelta(seconds=self._get_param("regulation_settle_time"))
+        settled_at = None
+        if self._regulation_written_at:
+            settled_at = self._regulation_written_at + settle
+        current = self._delivered_power(settled_at)
+        direction = "discharge" if current > 0 else "charge"
+        blocked = current != 0 and not self._direction_allowed(
+            direction, soc, allow_discharge
+        )
+        if settled_at and not blocked:
+            # Both sensors of a split meter have to show the write's effect.
+            # One that only reports changes gets a second settle time.
+            if newest < settled_at or (
+                oldest < settled_at and dt_util.utcnow() < settled_at + settle
+            ):
+                return
+
+        deadband = self._get_param("regulation_deadband")
+        setpoint = self._grid_setpoint(current)
+        known_mode = self._current_mode in ("charge", "discharge", "idle")
+        if known_mode and not blocked and abs(p1 - setpoint) <= deadband:
+            self._set_decision(
+                f"grid_regulation_{direction}" if current else "grid_regulation_idle"
+            )
+            return
+
+        target = current + (p1 - setpoint)
+        if target < 0 and not self._grid_charge_allowed():
+            # Charge from no more than the surplus.
+            target = max(target, min(0.0, current + p1))
+
+        direction = "discharge" if target > 0 else "charge"
+        power = 0
+        if self._direction_allowed(direction, soc, allow_discharge):
+            power = int(min(abs(target), self._max_power(direction)))
+        if power <= deadband:
+            await self._regulate_idle("grid_regulation_idle")
+            return
+
+        self._set_decision(f"grid_regulation_{direction}")
+        if self._current_mode != direction:
+            await self._set_mode(direction, power, immediate=True)
+        elif abs(power - abs(self._commanded_power())) > deadband:
+            await self._adjust_power(direction, power, immediate=True)
+        else:
+            return
+        self._regulation_written_at = dt_util.utcnow()
+
+    async def _end_regulation(self) -> None:
+        """Once regulation is switched off, drop the power it left commanded."""
+        if not self._regulating or self.regulation_on:
+            return
+        if self._should_return_to_self_consume():
+            if not await self._set_mode("self_consume", immediate=True):
+                return
+        self._regulating = False
+        self._regulation_written_at = None
+
+    async def _follow_load(self, soc: float, decision: str) -> None:
+        """Cover the house load: by regulating against the meter, or else with
+        the battery's own self-consumption, labelled `decision`."""
+        if self.regulation_on:
+            await self._regulate(soc)
+            return
+        self._set_decision(decision)
+        if self._current_mode != "self_consume":
+            await self._set_mode("self_consume")
+
+    async def _async_on_ha_stop(self) -> None:
+        """Hold the battery rather than leave a regulated power running."""
+        # A running shutdown job isn't removed.
+        self._unsub_shutdown = None
+        self.stop()
+        # Whatever mode is tracked: stopping may have cut off a write that
+        # had already reached the battery.
+        if self._regulating:
+            await self._set_mode("idle", immediate=True)
+
     # ── Night consumption estimation ────────────────────────────────────
 
     def _estimate_night_consumption_wh(self) -> float:
@@ -1195,6 +1449,8 @@ class EnergyManagerEngine:
             s.night_soc_target,
         )
 
+        await self._end_regulation()
+
         # PRIORITY 1 & 2: SOC safety limits
         if await self._check_soc_limits(s):
             return
@@ -1209,6 +1465,12 @@ class EnergyManagerEngine:
 
         # PRIORITY 4 & 4b: Night mode
         if await self._check_night(s):
+            return
+
+        # Grid regulation covers solar too, sizing the battery against the
+        # same meter.
+        if self.regulation_on:
+            await self._regulate(s.soc)
             return
 
         # PRIORITY 5: Solar optimization
@@ -1238,8 +1500,7 @@ class EnergyManagerEngine:
                 await self._adjust_power("charge", int(charge_target))
             return
 
-        grid_entity = self._find_entity_id("switch", "em_grid_charge_allowed")
-        if self._get_ha_state_bool(grid_entity):
+        if self._grid_charge_allowed():
             grid_charge_w = min(2000, int(s.max_charge))
             self._set_decision("grid_charge_emergency")
             if self._current_mode != "charge":
@@ -1258,11 +1519,16 @@ class EnergyManagerEngine:
         SOC counts as low until battery protection's low-SOC hold ends, so
         both recover at the same threshold.
         """
+        regulating = self.regulation_on
         if s.soc <= s.soc_min or self._protection_holds_low_soc():
+            # Regulation still takes up a surplus, and won't discharge.
+            if regulating and not self._grid_charge_allowed():
+                return False
             await self._handle_low_soc(s)
             return True
 
-        if s.soc > s.soc_max:
+        # Regulation only stops charging above the maximum.
+        if s.soc > s.soc_max and not regulating:
             discharge_w = max(s.p1, 1000)
             discharge_w = min(discharge_w, s.max_discharge)
             self._set_decision("forced_discharge_over_max")
@@ -1362,9 +1628,7 @@ class EnergyManagerEngine:
             soc_cost = (high_load_wh / capacity) * 100 if capacity > 0 else 100
 
             if (s.soc - soc_cost) > s.night_soc_target:
-                self._set_decision("high_load_battery_assist")
-                if self._current_mode != "self_consume":
-                    await self._set_mode("self_consume")
+                await self._follow_load(s.soc, "high_load_battery_assist")
             else:
                 self._set_decision("high_load_grid_only")
                 if self._current_mode != "idle":
@@ -1382,9 +1646,7 @@ class EnergyManagerEngine:
 
         if not s.solar_producing and s.is_night:
             if s.soc > s.soc_min:
-                self._set_decision("night_self_consume")
-                if self._current_mode != "self_consume":
-                    await self._set_mode("self_consume")
+                await self._follow_load(s.soc, "night_self_consume")
             else:
                 self._set_decision("night_reserve_hold")
                 if self._current_mode != "idle":
@@ -1393,6 +1655,9 @@ class EnergyManagerEngine:
 
         # Night battery preservation during daytime
         if self._should_preserve_night_battery(s):
+            if self.regulation_on:
+                await self._regulate(s.soc, allow_discharge=False)
+                return True
             self._set_decision("night_preserve_idle")
             if self._current_mode != "idle":
                 await self._set_mode("idle")
@@ -1402,12 +1667,13 @@ class EnergyManagerEngine:
 
     def _should_preserve_night_battery(self, s: DecisionState) -> bool:
         """Whether daytime SOC should be preserved for the coming night."""
-        p1_avg = self.p1_avg
+        # Regulation holds the meter near its setpoint, so the grid power
+        # says nothing about whether the battery is needed.
+        importing = self.regulation_on or (s.p1 > 0 and self.p1_avg > 0)
         return (
             not s.is_night
             and s.soc <= s.night_soc_target
-            and s.p1 > 0
-            and p1_avg > 0
+            and importing
             and not self._solar_will_cover_charge(s.night_soc_target)
         )
 
@@ -1733,6 +1999,9 @@ class EnergyManagerEngine:
         if value is None:
             return
 
+        if self._enabled and self.regulation_on and self._meter_needs_step(value):
+            self._decisions.request()
+
         now = time.monotonic()
         self._p1_buffer.append((now, value))
 
@@ -1780,6 +2049,9 @@ class EnergyManagerEngine:
         hour = dt_util.now().hour
         if 21 <= hour or hour < 6:
             current_p1 = self._get_p1()
+            if self._regulating:
+                # The meter no longer shows what the battery covers.
+                current_p1 += self._commanded_power()
             if current_p1 > 0:
                 prev = self._get_param("avg_night_consumption")
                 new_avg = prev * 0.9 + current_p1 * 0.1

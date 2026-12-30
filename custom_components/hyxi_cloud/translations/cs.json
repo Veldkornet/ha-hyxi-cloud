@@ -862,6 +862,15 @@
       "em_bottomout_cooldown": {
         "name": "Prodleva minima"
       },
+      "em_grid_setpoint": {
+        "name": "Cílový výkon ze sítě"
+      },
+      "em_regulation_deadband": {
+        "name": "Pásmo necitlivosti regulace"
+      },
+      "em_regulation_settle_time": {
+        "name": "Doba ustálení regulace"
+      },
       "em_max_grid_export": {
         "name": "Max. export do sítě"
       },
@@ -893,6 +902,9 @@
       },
       "em_night_mode": {
         "name": "Noční režim"
+      },
+      "em_active_grid_regulation": {
+        "name": "Aktivní regulace sítě"
       },
       "em_sleep_when_idle": {
         "name": "Uspat při nečinnosti"

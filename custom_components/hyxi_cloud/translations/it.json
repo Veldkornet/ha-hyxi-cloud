@@ -862,6 +862,15 @@
       "em_bottomout_cooldown": {
         "name": "Tempo di Attesa Minimo"
       },
+      "em_grid_setpoint": {
+        "name": "Valore obiettivo di rete"
+      },
+      "em_regulation_deadband": {
+        "name": "Banda morta di regolazione"
+      },
+      "em_regulation_settle_time": {
+        "name": "Tempo di assestamento della regolazione"
+      },
       "em_max_grid_export": {
         "name": "Esportazione Max alla Rete"
       },
@@ -893,6 +902,9 @@
       },
       "em_night_mode": {
         "name": "Modalità Notturna"
+      },
+      "em_active_grid_regulation": {
+        "name": "Regolazione attiva della rete"
       },
       "em_sleep_when_idle": {
         "name": "Sospendi se inattivo"
