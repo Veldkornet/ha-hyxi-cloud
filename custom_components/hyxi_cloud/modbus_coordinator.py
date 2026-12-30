@@ -11,7 +11,6 @@ never be active. Only the fetch itself differs.
 from __future__ import annotations
 
 import logging
-import time
 from datetime import timedelta
 from typing import Any
 
@@ -25,7 +24,6 @@ from .const import (
     DATA_HALO_IDLE_PENDING,
     DATA_HALO_SLEEP_OWED_AT,
     DEFAULT_MODBUS_INTERVAL,
-    HALO_SLEEP_OWED_SECONDS,
 )
 from .coordinator import HyxiDataUpdateCoordinator
 from .modbus.client import HyxiModbusClient, ModbusClient
@@ -64,10 +62,7 @@ class HyxiModbusCoordinator(HyxiDataUpdateCoordinator):
         if isinstance(client, HyxiModbusClient):
             client.asleep = entry.data.get(DATA_HALO_ASLEEP) is True
             client.idle_pending = entry.data.get(DATA_HALO_IDLE_PENDING) is True
-            owed_at = entry.data.get(DATA_HALO_SLEEP_OWED_AT)
-            client.sleep_owed = (
-                owed_at is not None and time.time() - owed_at < HALO_SLEEP_OWED_SECONDS
-            )
+            client.sleep_owed_at = entry.data.get(DATA_HALO_SLEEP_OWED_AT)
             client.on_sleep_change = self._note_sleep_change
             # Cancelled with the entry, so it can't act after an unload.
             client.create_task = lambda coro: entry.async_create_background_task(
@@ -90,7 +85,7 @@ class HyxiModbusCoordinator(HyxiDataUpdateCoordinator):
                 **self.entry.data,
                 DATA_HALO_ASLEEP: client.asleep,
                 DATA_HALO_IDLE_PENDING: client.idle_pending,
-                DATA_HALO_SLEEP_OWED_AT: time.time() if client.sleep_owed else None,
+                DATA_HALO_SLEEP_OWED_AT: client.sleep_owed_at,
             },
         )
         if not client.asleep:

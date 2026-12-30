@@ -418,9 +418,12 @@ DATA_HALO_ASLEEP = "halo_asleep"
 # Entry data key: True while an idle command skipped during sleep is still owed.
 DATA_HALO_IDLE_PENDING = "halo_idle_pending"
 DATA_HALO_SLEEP_OWED_AT = "halo_sleep_owed_at"
-# A sleep still owed after this long is dropped: by then something else may
-# have woken the battery for use.
-HALO_SLEEP_OWED_SECONDS = 300
+# What is kept of a HALO's sleep, to be carried through a reconfigure.
+DATA_HALO_SLEEP_KEYS = (
+    DATA_HALO_ASLEEP,
+    DATA_HALO_IDLE_PENDING,
+    DATA_HALO_SLEEP_OWED_AT,
+)
 
 NULL_VALUES = {"", "null", "none", "na", "--"}
 

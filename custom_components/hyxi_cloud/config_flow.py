@@ -42,6 +42,7 @@ from .const import (
     CONF_TRANSPORT,
     CONFIG_MINOR_VERSION,
     CONFIG_VERSION,
+    DATA_HALO_SLEEP_KEYS,
     DEFAULT_CLOUD_INTERVAL,
     DEFAULT_MODBUS_BAUDRATE,
     DEFAULT_MODBUS_FAMILY,
@@ -913,10 +914,15 @@ class HyxiConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):  # type: ignore[
                     # old address stays reserved, and the new one was
                     # only ever checked for collisions, never actually
                     # persisted as this entry's identity.
+                    kept = {
+                        key: reconfigure_entry.data[key]
+                        for key in DATA_HALO_SLEEP_KEYS
+                        if key in reconfigure_entry.data
+                    }
                     return self.async_update_reload_and_abort(
                         reconfigure_entry,
                         title=title,
-                        data=data,
+                        data={**kept, **data},
                         unique_id=self.unique_id,
                     )
                 return self.async_create_entry(

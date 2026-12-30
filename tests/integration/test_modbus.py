@@ -2663,6 +2663,7 @@ async def test_the_half_sleep_check_gives_up_on_a_bus_error(
     with patch.object(target, method, side_effect=OSError("bus")):
         await client._sleep_check
     assert client.asleep
+    assert not client.sleep_owed
 
 
 @pytest.mark.asyncio
@@ -2679,6 +2680,7 @@ async def test_a_poll_or_idle_during_the_half_sleep_retry(client, no_wake_wait):
         if client.sleep_owed and not seen:
             client._unit.input[4101] = 6
             await client.async_read_all()
+            client.idle_pending = True
             await client.set_mode_idle("SN")
             seen.append((client.asleep, client.idle_pending))
             client._unit.input[4101] = 1
@@ -2702,10 +2704,25 @@ async def test_the_half_sleep_retry_idles_a_discharge_before_waking(
     await client.set_mode_discharge("SN", 500)
     client._unit.input[4101] = 1
     client._unit.input[4106] = 4400
-    await client.sleep("SN")
-    await client._sleep_check
-    await client.dispatch.async_update()
-    assert client.dispatch.vpp_mode == 0
+    order = []
+    dispatch, command = client.dispatch.write, client.sleep_command.write
+
+    async def write_dispatch(field, value):
+        order.append((field, value))
+        await dispatch(field, value)
+
+    async def write_command(field, value):
+        order.append((field, value))
+        await command(field, value)
+
+    with (
+        patch.object(client.dispatch, "write", write_dispatch),
+        patch.object(client.sleep_command, "write", write_command),
+    ):
+        await client.sleep("SN")
+        await client._sleep_check
+
+    assert order.index(("vpp_mode", 0)) < order.index(("command", 1))
     assert client.asleep
 
 
@@ -2715,10 +2732,12 @@ async def test_the_half_sleep_retry_leaves_self_consumption_on(client, no_sleep_
     await client.set_mode_self_consume("SN")
     client._unit.input[4101] = 1
     client._unit.input[4106] = 4400
-    await client.sleep("SN")
-    await client._sleep_check
-    await client.dispatch.async_update()
-    assert client.dispatch.vpp_mode == 3
+    with patch.object(
+        client.dispatch, "write", wraps=client.dispatch.write
+    ) as dispatch:
+        await client.sleep("SN")
+        await client._sleep_check
+    dispatch.assert_not_awaited()
 
 
 @pytest.mark.asyncio
@@ -2792,3 +2811,78 @@ async def test_unload_stops_the_half_sleep_check(hass, no_wake_wait):
         await hass.async_block_till_done()
 
     assert check.cancelled()
+
+
+@pytest.mark.asyncio
+async def test_an_owed_sleep_gone_stale_is_not_sent(client, no_sleep_wait):
+    """The age is checked again when the sleep is about to be written."""
+    client.asleep = True
+    client.sleep_owed_at = time.time() - 3600
+    with _written_to_4021(client) as write:
+        await client._finish_sleep_retry()
+    write.assert_not_awaited()
+    assert not client.sleep_owed
+
+
+@pytest.mark.asyncio
+async def test_reconfigure_keeps_a_halo_known_to_be_asleep(hass):
+    """New connection settings don't lose that the battery needs waking."""
+    entry = _modbus_entry(hass, modbus_family="halo", modbus_framer="socket")
+    hass.config_entries.async_update_entry(
+        entry,
+        unique_id="192.168.1.50:502:1",
+        data={**entry.data, DATA_HALO_ASLEEP: True},
+    )
+    connection = _seeded_connection()
+    connection.for_unit(1).input[4101] = 1
+
+    with patch(
+        "homeassistant.components.modbus.connection.ModbusConnection",
+        return_value=connection,
+    ):
+        flow = await _setup_and_start_reconfigure_tcp(hass, entry)
+        with (
+            patch(
+                "custom_components.hyxi_cloud.config_flow.HyxiConfigFlow."
+                "_probe_and_detect_modbus_tcp",
+                return_value=(None, "halo", "socket"),
+            ),
+            patch("custom_components.hyxi_cloud.async_setup_entry", return_value=True),
+        ):
+            flow = await hass.config_entries.flow.async_configure(
+                flow["flow_id"],
+                {"modbus_host": "192.168.1.60", "modbus_port": 502, "modbus_unit": 1},
+            )
+            await hass.async_block_till_done()
+
+    assert flow["reason"] == "reconfigure_successful"
+    assert entry.data["modbus_host"] == "192.168.1.60"
+    assert entry.data[DATA_HALO_ASLEEP] is True
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("readable", [True, False])
+async def test_the_half_sleep_retry_reads_dispatch_again_before_waking(
+    client, no_sleep_wait, readable
+):
+    """A discharge set from elsewhere since the last poll is idled first, and a
+    device whose dispatch can't be read isn't woken."""
+    await client.set_mode_self_consume("SN")
+    client._unit.holding[4147] = 2
+    client._unit.input[4101] = 1
+    client._unit.input[4106] = 4400
+    with (
+        _written_to_4021(client) as write,
+        patch.object(
+            client.dispatch,
+            "async_update",
+            wraps=client.dispatch.async_update,
+            side_effect=None if readable else OSError("timeout"),
+        ),
+    ):
+        await client.sleep("SN")
+        await client._sleep_check
+    assert [call.args[1] for call in write.await_args_list] == (
+        [3, 1, 3] if readable else [3]
+    )
+    assert client._unit.holding[4147] == (0 if readable else 2)
