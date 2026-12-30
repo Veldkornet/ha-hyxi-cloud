@@ -863,6 +863,15 @@
       "em_bottomout_cooldown": {
         "name": "Задержка минимума"
       },
+      "em_grid_setpoint": {
+        "name": "Уставка мощности сети"
+      },
+      "em_regulation_deadband": {
+        "name": "Зона нечувствительности регулирования"
+      },
+      "em_regulation_settle_time": {
+        "name": "Время установления регулирования"
+      },
       "em_max_grid_export": {
         "name": "Макс. экспорт в сеть"
       },
@@ -894,6 +903,9 @@
       },
       "em_night_mode": {
         "name": "Ночной режим"
+      },
+      "em_active_grid_regulation": {
+        "name": "Активное регулирование по сети"
       },
       "em_sleep_when_idle": {
         "name": "Сон при простое"

@@ -863,6 +863,15 @@
       "em_bottomout_cooldown": {
         "name": "Pohjalukeman jäähtymisaika"
       },
+      "em_grid_setpoint": {
+        "name": "Verkkotehon asetusarvo"
+      },
+      "em_regulation_deadband": {
+        "name": "Säädön kuollut alue"
+      },
+      "em_regulation_settle_time": {
+        "name": "Säädön asettumisaika"
+      },
       "em_max_grid_export": {
         "name": "Maks. verkkoon vienti"
       },
@@ -894,6 +903,9 @@
       },
       "em_night_mode": {
         "name": "Yötila"
+      },
+      "em_active_grid_regulation": {
+        "name": "Aktiivinen verkkosäätö"
       },
       "em_sleep_when_idle": {
         "name": "Lepotila joutilaana"

@@ -863,6 +863,15 @@
       "em_bottomout_cooldown": {
         "name": "Dip Nokta Bekleme Süresi"
       },
+      "em_grid_setpoint": {
+        "name": "Şebeke ayar noktası"
+      },
+      "em_regulation_deadband": {
+        "name": "Regülasyon ölü bandı"
+      },
+      "em_regulation_settle_time": {
+        "name": "Regülasyon oturma süresi"
+      },
       "em_max_grid_export": {
         "name": "Maks Şebeke İhracatı"
       },
@@ -894,6 +903,9 @@
       },
       "em_night_mode": {
         "name": "Gece Modu"
+      },
+      "em_active_grid_regulation": {
+        "name": "Etkin şebeke regülasyonu"
       },
       "em_sleep_when_idle": {
         "name": "Boştayken Uyu"

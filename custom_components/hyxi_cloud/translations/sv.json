@@ -863,6 +863,15 @@
       "em_bottomout_cooldown": {
         "name": "Nedkylningstid Lägstanivå"
       },
+      "em_grid_setpoint": {
+        "name": "Nätets börvärde"
+      },
+      "em_regulation_deadband": {
+        "name": "Regleringens dödband"
+      },
+      "em_regulation_settle_time": {
+        "name": "Regleringens insvängningstid"
+      },
       "em_max_grid_export": {
         "name": "Max Nätexport"
       },
@@ -894,6 +903,9 @@
       },
       "em_night_mode": {
         "name": "Nattläge"
+      },
+      "em_active_grid_regulation": {
+        "name": "Aktiv nätreglering"
       },
       "em_sleep_when_idle": {
         "name": "Viloläge vid inaktivitet"

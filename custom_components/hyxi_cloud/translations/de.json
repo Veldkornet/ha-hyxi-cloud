@@ -863,6 +863,15 @@
       "em_bottomout_cooldown": {
         "name": "Abklingzeit Tiefstand"
       },
+      "em_grid_setpoint": {
+        "name": "Netz-Sollwert"
+      },
+      "em_regulation_deadband": {
+        "name": "Totband der Regelung"
+      },
+      "em_regulation_settle_time": {
+        "name": "Einschwingzeit der Regelung"
+      },
       "em_max_grid_export": {
         "name": "Max. Netzeinspeisung"
       },
@@ -894,6 +903,9 @@
       },
       "em_night_mode": {
         "name": "Nachtmodus"
+      },
+      "em_active_grid_regulation": {
+        "name": "Aktive Netzregelung"
       },
       "em_sleep_when_idle": {
         "name": "Ruhemodus bei Leerlauf"

@@ -30,6 +30,7 @@ from .const import (
     mask_sn,
     normalize_device_type,
     offers_device_control,
+    supports_grid_regulation,
 )
 from .coordinator import HyxiConfigEntry
 from .entity import HyxiEntity, SettingsSyncMixin, device_entities
@@ -165,6 +166,15 @@ def _build_em_switches(entry: ConfigEntry, coordinator) -> list[SwitchEntity]:
         entities.append(
             EMToggleSwitch(
                 coordinator, em_sn, EMToggleDef("sleep_when_idle"), em_device=True
+            )
+        )
+    if supports_grid_regulation(entry, device_type_of(em_dev_data)):
+        entities.append(
+            EMToggleSwitch(
+                coordinator,
+                em_sn,
+                EMToggleDef("active_grid_regulation"),
+                em_device=True,
             )
         )
     entities.append(
@@ -508,6 +518,7 @@ class EMToggleSwitch(SwitchEntity, RestoreEntity):
         "enabled": "mdi:robot",
         "night_mode": "mdi:weather-night",
         "sleep_when_idle": "mdi:sleep",
+        "active_grid_regulation": "mdi:tune-variant",
         "high_load_battery_assist": "mdi:flash-alert-outline",
         "export_limiting": "mdi:transmission-tower-off",
     }

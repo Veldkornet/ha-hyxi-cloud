@@ -863,6 +863,15 @@
       "em_bottomout_cooldown": {
         "name": "Afkoeltijd Dieptepunt"
       },
+      "em_grid_setpoint": {
+        "name": "Netstreefwaarde"
+      },
+      "em_regulation_deadband": {
+        "name": "Dode band van de regeling"
+      },
+      "em_regulation_settle_time": {
+        "name": "Insteltijd van de regeling"
+      },
       "em_max_grid_export": {
         "name": "Max Netexport"
       },
@@ -894,6 +903,9 @@
       },
       "em_night_mode": {
         "name": "Nachtmodus"
+      },
+      "em_active_grid_regulation": {
+        "name": "Actieve netregeling"
       },
       "em_sleep_when_idle": {
         "name": "Slaapstand bij inactiviteit"

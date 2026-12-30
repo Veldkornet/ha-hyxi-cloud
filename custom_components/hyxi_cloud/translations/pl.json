@@ -863,6 +863,15 @@
       "em_bottomout_cooldown": {
         "name": "Czas wychłodzenia minimum"
       },
+      "em_grid_setpoint": {
+        "name": "Wartość zadana sieci"
+      },
+      "em_regulation_deadband": {
+        "name": "Strefa nieczułości regulacji"
+      },
+      "em_regulation_settle_time": {
+        "name": "Czas ustalania regulacji"
+      },
       "em_max_grid_export": {
         "name": "Maks. eksport do sieci"
       },
@@ -894,6 +903,9 @@
       },
       "em_night_mode": {
         "name": "Tryb Nocny"
+      },
+      "em_active_grid_regulation": {
+        "name": "Aktywna regulacja sieci"
       },
       "em_sleep_when_idle": {
         "name": "Uśpij w bezczynności"

@@ -863,6 +863,15 @@
       "em_bottomout_cooldown": {
         "name": "Laagtepunt Afkoeltyd"
       },
+      "em_grid_setpoint": {
+        "name": "Netwerk-stelpunt"
+      },
+      "em_regulation_deadband": {
+        "name": "Regulering se dooieband"
+      },
+      "em_regulation_settle_time": {
+        "name": "Regulering se insteltyd"
+      },
       "em_max_grid_export": {
         "name": "Maks Netuitvoer"
       },
@@ -894,6 +903,9 @@
       },
       "em_night_mode": {
         "name": "Nagmodus"
+      },
+      "em_active_grid_regulation": {
+        "name": "Aktiewe netwerkregulering"
       },
       "em_sleep_when_idle": {
         "name": "Slaap Wanneer Ledig"

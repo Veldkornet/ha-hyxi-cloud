@@ -276,6 +276,10 @@ class HyxiModbusClient:
             HaloBattery: self.battery,
         }
         self._serial: str | None = None
+        # When the battery block last answered; published as
+        # "_battery_read_at". A poll can succeed without it, keeping the
+        # earlier battery values.
+        self._battery_read_at: float | None = None
         self._identity_read = False
         self._settings_read_at: float | None = None
         self._settings_confirmed_at: float | None = None
@@ -438,6 +442,8 @@ class HyxiModbusClient:
                     type(err).__name__,
                 )
             else:
+                if component_type is HaloBattery:
+                    self._battery_read_at = time.time()
                 _LOGGER.debug(
                     "Modbus block %s read in %.0fms",
                     component_type.__name__,
@@ -711,6 +717,7 @@ class HyxiModbusClient:
             "batSoh": self.battery.soh,
             "batTmp": self.battery.temperature,
             "batP": _to_watts(self.battery.power),
+            "_battery_read_at": self._battery_read_at,
             "pbat": _to_watts(self.battery.power),
             "batVch": self.battery.cell_voltage_max,
             "batVcl": self.battery.cell_voltage_min,

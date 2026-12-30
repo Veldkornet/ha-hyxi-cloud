@@ -302,6 +302,21 @@ async def test_input_and_holding_are_separate_address_spaces(client):
 
 
 @pytest.mark.asyncio
+async def test_the_battery_read_time_only_moves_when_its_block_answers(client):
+    """A poll keeps the earlier battery values when their block fails, so it
+    must not count them as read again."""
+
+    async def read_at() -> float:
+        devices = await client.async_read_all()
+        return next(iter(devices.values()))["metrics"]["_battery_read_at"]
+
+    first = await read_at()
+    with patch.object(client.battery, "async_update", side_effect=TimeoutError):
+        assert await read_at() == first
+    assert await read_at() > first
+
+
+@pytest.mark.asyncio
 async def test_a_block_that_fails_does_not_lose_the_others(client, caplog):
     client._unit.fail_read(
         4962, IllegalDataAddressError(2, "nope"), register_type="input"
