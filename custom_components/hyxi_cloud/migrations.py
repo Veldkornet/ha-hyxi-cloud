@@ -792,6 +792,20 @@ def _remove_bms_alarm_sensors(hass: HomeAssistant, entry: ConfigEntry) -> None:
             registry.async_remove(reg_entry.entity_id)
 
 
+def _remove_modbus_capacity_ah_sensor(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Remove the Modbus "Battery Capacity (Ah)" sensor: its register holds
+    watt-hours, which the "Battery Capacity" sensor shows."""
+    if not is_modbus_entry(entry):
+        return
+    registry = er.async_get(hass)
+    for reg_entry in er.async_entries_for_config_entry(registry, entry.entry_id):
+        if reg_entry.domain == "sensor" and reg_entry.unique_id.endswith(
+            "_batCapacityAh"
+        ):
+            _LOGGER.debug("Removing the Battery Capacity (Ah) sensor")
+            registry.async_remove(reg_entry.entity_id)
+
+
 # Readings a device of the type always carries while it is online; a poll
 # with none of them says nothing about which other keys the device reports.
 _LIVE_KEYS_BY_TYPE = {

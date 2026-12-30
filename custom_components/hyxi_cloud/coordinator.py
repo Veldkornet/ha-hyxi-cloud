@@ -126,6 +126,15 @@ def _is_cache_expired(raw: dict | None) -> bool:
         return True
 
 
+def _drop_former_modbus_metrics(devices: dict) -> dict:
+    """Strip metrics a Modbus client no longer reads from cached devices, so
+    they don't bring back the sensors made for them."""
+    for dev_data in devices.values():
+        if metrics := dev_data.get("metrics"):
+            metrics.pop("batCapacityAh", None)
+    return devices
+
+
 def _drop_stale_settings_markers(devices: dict) -> dict:
     """Strip Modbus freshness markers that predate this process.
 
@@ -238,8 +247,8 @@ class HyxiDataUpdateCoordinator(DataUpdateCoordinator):
                 )
                 # self.data crosses a process boundary here -- see
                 # _drop_stale_settings_markers.
-                self.data = _drop_stale_settings_markers(  # pylint: disable=attribute-defined-outside-init
-                    devices
+                self.data = _drop_former_modbus_metrics(  # pylint: disable=attribute-defined-outside-init
+                    _drop_stale_settings_markers(devices)
                 )
                 self.hyxi_metadata["api_status"] = "Starting (cached)"
                 self.hyxi_metadata["cache_active"] = True

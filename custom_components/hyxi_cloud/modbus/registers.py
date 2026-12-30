@@ -245,8 +245,8 @@ class HaloBattery(Component):
     """Highest cell temperature."""
     cell_temperature_min = gauge(4996, 0.1, unit="°C")
     """Lowest cell temperature."""
-    capacity_ah = integer(5020, signed=False, unit="Ah")
-    """Battery capacity. Amp-hours here, unlike the cloud's kWh."""
+    capacity_wh = integer(5020, signed=False, unit="Wh")
+    """Battery capacity. HYXI's document says Ah, but units report watt-hours."""
     max_discharge_power = uint32(
         5021, scale=0.001, word_order=LOW_WORD_FIRST, unit="kW"
     )

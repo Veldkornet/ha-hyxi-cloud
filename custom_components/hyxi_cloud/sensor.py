@@ -1938,7 +1938,12 @@ class HyxiSensor(HyxiBaseSensor):
         metrics = self._metrics
         bat_sn = metrics.get("batSn")
 
-        if self.entity_description.key in BATTERY_SENSORS and bat_sn:
+        key = self.entity_description.key
+        # Over Modbus the capacity is the battery block's own.
+        of_battery = key in BATTERY_SENSORS or (
+            key == "batCap" and is_modbus_entry(self.coordinator.entry)
+        )
+        if of_battery and bat_sn:
             battery_info = _battery_device_info(
                 self.hass, self.coordinator.entry.entry_id, self._sn, bat_sn
             )
