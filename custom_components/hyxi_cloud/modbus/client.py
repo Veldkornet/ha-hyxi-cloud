@@ -307,6 +307,8 @@ class HyxiModbusClient:
         self._sleep_check: asyncio.Task | None = None
         # When that check woke the device, if it still owes it a sleep command.
         self.sleep_owed_at: float | None = None
+        # A sleep restored after a restart, whose check is still to be run.
+        self.sleep_unchecked = False
         self.create_task: Callable[[Coroutine], asyncio.Task] = asyncio.create_task
         # Since when the device has been awake and told to idle, None if it
         # isn't.
@@ -558,8 +560,12 @@ class HyxiModbusClient:
                     time.monotonic() - self._slept_at < SLEEP_SETTLE_SECONDS
                     or not self._reports_awake()
                 ):
+                    if self.sleep_unchecked:
+                        self._start_sleep_check()
                     return
                 _LOGGER.info("Modbus: the device is awake again")
+                # Or it could undo a later sleep sent from elsewhere.
+                self._cancel_sleep_check()
                 self._set_sleep_state(asleep=False)
             try:
                 await self._send_pending_idle()
@@ -865,10 +871,14 @@ class HyxiModbusClient:
             await self._write_sleep_command(SLEEP_COMMAND)
             self._slept_at = time.monotonic()
             self._set_sleep_state(asleep=True, idle_pending=False, sleep_owed=False)
-            self._cancel_sleep_check()
-            self._sleep_check = self.create_task(self._check_sleep_depth())
+            self._start_sleep_check()
+
+    def _start_sleep_check(self) -> None:
+        self._cancel_sleep_check()
+        self._sleep_check = self.create_task(self._check_sleep_depth())
 
     def _cancel_sleep_check(self) -> None:
+        self.sleep_unchecked = False
         if self._sleep_check is not None:
             self._sleep_check.cancel()
             self._sleep_check = None

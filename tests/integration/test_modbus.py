@@ -2834,6 +2834,50 @@ async def test_a_sleep_owed_across_a_restart_is_sent_if_recent(
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(("bus", "resent"), [(4400, True), (110, False)])
+async def test_a_restart_runs_the_half_sleep_check_again(
+    hass, no_sleep_wait, bus, resent
+):
+    """A restart drops the pending check, so a unit saved as asleep gets one."""
+    entry = _modbus_entry(hass, modbus_family="halo")
+    hass.config_entries.async_update_entry(
+        entry, data={**entry.data, DATA_HALO_ASLEEP: True}
+    )
+    connection = _seeded_connection()
+    connection.for_unit(1).input[4101] = 1
+    connection.for_unit(1).input[4106] = bus
+    with patch(
+        "homeassistant.components.modbus.connection.ModbusConnection",
+        return_value=connection,
+    ):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+        client = entry.runtime_data.client
+        assert client._sleep_check is not None
+        await client._sleep_check
+        # Once: later polls start no other.
+        await entry.runtime_data.async_refresh()
+
+    assert (connection.for_unit(1).holding.get(4021) == 3) is resent
+    assert client._sleep_check.done()
+    assert entry.data[DATA_HALO_ASLEEP] is True
+
+
+@pytest.mark.asyncio
+async def test_a_wake_from_elsewhere_drops_the_pending_check(client, no_wake_wait):
+    """Or the check could undo a sleep sent from the app after that wake."""
+    client._unit.input[4101] = 1
+    await client.sleep("SN")
+    check = client._sleep_check
+    client._unit.input[4101] = 6
+    client._slept_at = -math.inf
+    await client.async_read_all()
+    with pytest.raises(asyncio.CancelledError):
+        await check
+    assert not client.asleep
+
+
+@pytest.mark.asyncio
 async def test_unload_stops_the_half_sleep_check(hass, no_wake_wait):
     """Without battery control, unload sends nothing but still ends the check."""
     entry = _modbus_entry(hass, modbus_family="halo")

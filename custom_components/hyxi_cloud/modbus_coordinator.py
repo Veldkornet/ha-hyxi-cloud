@@ -63,6 +63,8 @@ class HyxiModbusCoordinator(HyxiDataUpdateCoordinator):
             client.asleep = entry.data.get(DATA_HALO_ASLEEP) is True
             client.idle_pending = entry.data.get(DATA_HALO_IDLE_PENDING) is True
             client.sleep_owed_at = entry.data.get(DATA_HALO_SLEEP_OWED_AT)
+            # An owed sleep is followed by its own check.
+            client.sleep_unchecked = client.asleep and client.sleep_owed_at is None
             client.on_sleep_change = self._note_sleep_change
             # Cancelled with the entry, so it can't act after an unload.
             client.create_task = lambda coro: entry.async_create_background_task(
