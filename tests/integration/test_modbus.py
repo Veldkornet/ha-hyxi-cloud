@@ -2612,8 +2612,12 @@ async def test_a_wake_that_does_not_take_is_retried_and_reported(
 
 @pytest.fixture
 def no_sleep_wait(no_wake_wait):
-    """A sleep command settles at once."""
-    with patch("custom_components.hyxi_cloud.modbus.client.SLEEP_SETTLE_SECONDS", 0):
+    """A sleep command settles, and is checked, at once."""
+    client_module = "custom_components.hyxi_cloud.modbus.client"
+    with (
+        patch(f"{client_module}.SLEEP_SETTLE_SECONDS", 0),
+        patch(f"{client_module}.HALF_ASLEEP_CHECK_SECONDS", 0),
+    ):
         yield
 
 
@@ -2627,8 +2631,10 @@ def _written_to_4021(client):
     ("bus", "work_state", "written"),
     [
         (4400, 1, [3, 1, 3]),
-        (1000, 1, [3]),
-        (1010, 1, [3, 1, 3]),
+        (4000, 1, [3, 1, 3]),
+        (3999, 1, [3]),
+        # A bus still falling after a sleep that took.
+        (1950, 1, [3]),
         # Woken by something else: left alone.
         (4400, 6, [3]),
     ],
@@ -2644,6 +2650,24 @@ async def test_a_half_asleep_halo_is_sent_to_sleep_once_more(
         await client._sleep_check
     assert [call.args[1] for call in write.await_args_list] == written
     assert client.asleep
+
+
+@pytest.mark.asyncio
+async def test_the_half_sleep_checks_give_the_bus_time_to_fall(client, no_wake_wait):
+    """The bus is judged five minutes after each sleep, and the woken device
+    gets one minute before the second."""
+    client._unit.input[4101] = 1
+    client._unit.input[4106] = 4400
+    waits = []
+
+    async def pass_time(seconds):
+        waits.append(seconds)
+
+    with patch("custom_components.hyxi_cloud.modbus.client.asyncio.sleep", pass_time):
+        await client.sleep("SN")
+        await client._sleep_check
+
+    assert waits == [300, 60, 300]
 
 
 @pytest.mark.asyncio
@@ -2807,6 +2831,50 @@ async def test_a_sleep_owed_across_a_restart_is_sent_if_recent(
 
     assert (connection.for_unit(1).holding.get(4021) == 3) is sent
     assert entry.data[DATA_HALO_ASLEEP] is sent
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("bus", "resent"), [(4400, True), (110, False)])
+async def test_a_restart_runs_the_half_sleep_check_again(
+    hass, no_sleep_wait, bus, resent
+):
+    """A restart drops the pending check, so a unit saved as asleep gets one."""
+    entry = _modbus_entry(hass, modbus_family="halo")
+    hass.config_entries.async_update_entry(
+        entry, data={**entry.data, DATA_HALO_ASLEEP: True}
+    )
+    connection = _seeded_connection()
+    connection.for_unit(1).input[4101] = 1
+    connection.for_unit(1).input[4106] = bus
+    with patch(
+        "homeassistant.components.modbus.connection.ModbusConnection",
+        return_value=connection,
+    ):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+        client = entry.runtime_data.client
+        assert client._sleep_check is not None
+        await client._sleep_check
+        # Once: later polls start no other.
+        await entry.runtime_data.async_refresh()
+
+    assert (connection.for_unit(1).holding.get(4021) == 3) is resent
+    assert client._sleep_check.done()
+    assert entry.data[DATA_HALO_ASLEEP] is True
+
+
+@pytest.mark.asyncio
+async def test_a_wake_from_elsewhere_drops_the_pending_check(client, no_wake_wait):
+    """Or the check could undo a sleep sent from the app after that wake."""
+    client._unit.input[4101] = 1
+    await client.sleep("SN")
+    check = client._sleep_check
+    client._unit.input[4101] = 6
+    client._slept_at = -math.inf
+    await client.async_read_all()
+    with pytest.raises(asyncio.CancelledError):
+        await check
+    assert not client.asleep
 
 
 @pytest.mark.asyncio
