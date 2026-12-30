@@ -124,6 +124,11 @@ def _power_w(state: State | None) -> float | None:
     return power
 
 
+def _direction(power: float) -> str:
+    """The mode for a battery power, positive discharging."""
+    return "discharge" if power > 0 else "charge"
+
+
 @dataclass
 class EMEntityConfig:
     """Entity configuration for the Energy Manager engine."""
@@ -850,34 +855,7 @@ class EnergyManagerEngine:
                 # A newer protection send landed first and has already
                 # told the engine its mode.
                 return False
-            prev_mode = self._current_mode
-            self._current_mode = mode
-            self._current_mode_trace_id = control_verify.extract_trace_id(
-                response, self._sn, "EM"
-            )
-            self._maybe_verify_control_result(mode, self._current_mode_trace_id)
-            if power_w and mode in ("charge", "discharge"):
-                self._last_sent_power[mode] = power_w
-            action = f"{mode} @ {power_w}W" if power_w else mode
-            self._last_action = action
-            _LOGGER.info("EM: Mode -> %s", action)
-
-            # Fire HA event for automations / logging
-            self._hass.bus.async_fire(
-                "hyxi_em_mode_changed",
-                {
-                    "sn": self._sn,
-                    "mode": mode,
-                    "power": power_w,
-                    "previous_mode": prev_mode,
-                    "decision": self._last_decision,
-                },
-            )
-
-            # Notify protection controller about the mode change
-            self._notify_protection(mode, seq)
-            self._forget_if_asleep()
-
+            self._record_mode(mode, power_w, response, seq)
             return True
 
         except asyncio.CancelledError:
@@ -892,6 +870,38 @@ class EnergyManagerEngine:
         except HyxiApiClient.ControlError as err:
             _LOGGER.exception("EM: Failed to set mode %s: %s", mode, err)
             return False
+
+    def _record_mode(
+        self, mode: str, power_w: int | None, response, seq: int | None
+    ) -> None:
+        """Track, log and announce a mode that was sent."""
+        prev_mode = self._current_mode
+        self._current_mode = mode
+        self._current_mode_trace_id = control_verify.extract_trace_id(
+            response, self._sn, "EM"
+        )
+        self._maybe_verify_control_result(mode, self._current_mode_trace_id)
+        if power_w and mode in ("charge", "discharge"):
+            self._last_sent_power[mode] = power_w
+        action = f"{mode} @ {power_w}W" if power_w else mode
+        self._last_action = action
+        _LOGGER.info("EM: Mode -> %s", action)
+
+        # Fire HA event for automations / logging
+        self._hass.bus.async_fire(
+            "hyxi_em_mode_changed",
+            {
+                "sn": self._sn,
+                "mode": mode,
+                "power": power_w,
+                "previous_mode": prev_mode,
+                "decision": self._last_decision,
+            },
+        )
+
+        # Notify protection controller about the mode change
+        self._notify_protection(mode, seq)
+        self._forget_if_asleep()
 
     def _not_forwarded_paused(self, kind: str) -> bool:
         """Whether commands of this kind are paused after HYXI did not
@@ -1188,11 +1198,12 @@ class EnergyManagerEngine:
         return 0.0
 
     def _delivered_power(self, settled_at: datetime | None) -> float:
-        """_commanded_power, lowered to the measured battery power when a poll
-        taken after the command settled shows the battery delivering less."""
+        """_commanded_power, lowered to the measured battery power when a
+        reading taken after the command settled shows the battery delivering
+        less."""
         commanded = self._commanded_power()
-        polled = self._coordinator.hyxi_metadata.get("last_success")
-        if not commanded or not settled_at or not polled or polled < settled_at:
+        read_at = self._get_coordinator_metric("_battery_read_at")
+        if not commanded or not settled_at or read_at < settled_at.timestamp():
             return commanded
         # Only the size is used: the register's sign isn't documented.
         measured = abs(self._get_coordinator_metric("batP", abs(commanded)))
@@ -1239,11 +1250,15 @@ class EnergyManagerEngine:
     def _meter_needs_step(self, p1: float) -> bool:
         """Whether a meter reading is worth a step ahead of the loop: the
         last write has settled and the grid is off its setpoint."""
-        written = self._regulation_written_at
-        settle = timedelta(seconds=self._get_param("regulation_settle_time"))
-        if written and dt_util.utcnow() - written < settle:
+        settled_at = self._settled_at()
+        if settled_at and dt_util.utcnow() < settled_at:
             return False
-        error = abs(p1 - self._grid_setpoint(self._commanded_power()))
+        return self._off_setpoint(p1, self._commanded_power())
+
+    def _off_setpoint(self, p1: float, current: float) -> bool:
+        """Whether the grid is further from its setpoint than the deadband,
+        with the battery at `current`."""
+        error = abs(p1 - self._grid_setpoint(current))
         return error > self._get_param("regulation_deadband")
 
     async def _regulate_idle(self, decision: str) -> None:
@@ -1259,62 +1274,102 @@ class EnergyManagerEngine:
         The meter already includes what the battery is doing, so its error
         from the setpoint is added to the power already flowing. After a
         write, nothing more changes until the meter has reported a settle
-        time later, so one error isn't corrected twice.
+        time later, so one error isn't corrected twice. A command that is no
+        longer allowed or is over its limit doesn't count as balanced.
         """
         self._regulating = True
         meter = self._fresh_meter()
         if meter is None:
-            # An unknown mode may be a power left over from before.
-            if self._current_mode not in ("idle", "self_consume"):
-                await self._regulate_idle("grid_regulation_no_meter")
-            else:
-                self._set_decision("grid_regulation_no_meter")
+            await self._regulate_without_meter()
             return
         p1, oldest, newest = meter
 
-        settle = timedelta(seconds=self._get_param("regulation_settle_time"))
-        settled_at = None
-        if self._regulation_written_at:
-            settled_at = self._regulation_written_at + settle
-        current = self._delivered_power(settled_at)
-        direction = "discharge" if current > 0 else "charge"
-        blocked = current != 0 and not self._direction_allowed(
-            direction, soc, allow_discharge
+        settled_at = self._settled_at()
+        commanded = self._commanded_power()
+        # The command, not what is delivered: it stays on the battery while
+        # nothing flows.
+        held = _direction(commanded)
+        blocked = bool(commanded) and not self._direction_allowed(
+            held, soc, allow_discharge
         )
-        if settled_at and not blocked:
-            # Both sensors of a split meter have to show the write's effect.
-            # One that only reports changes gets a second settle time.
-            if newest < settled_at or (
-                oldest < settled_at and dt_util.utcnow() < settled_at + settle
-            ):
-                return
+        if settled_at and not blocked and self._meter_lags(settled_at, oldest, newest):
+            return
 
-        deadband = self._get_param("regulation_deadband")
-        setpoint = self._grid_setpoint(current)
-        known_mode = self._current_mode in ("charge", "discharge", "idle")
-        if known_mode and not blocked and abs(p1 - setpoint) <= deadband:
+        current = self._delivered_power(settled_at)
+        over_limit = abs(commanded) > self._max_power(held)
+        if not blocked and not over_limit and self._is_balanced(p1, current):
             self._set_decision(
-                f"grid_regulation_{direction}" if current else "grid_regulation_idle"
+                f"grid_regulation_{_direction(current)}"
+                if current
+                else "grid_regulation_idle"
             )
             return
 
-        target = current + (p1 - setpoint)
-        if target < 0 and not self._grid_charge_allowed():
-            # Charge from no more than the surplus.
-            target = max(target, min(0.0, current + p1))
-
-        direction = "discharge" if target > 0 else "charge"
+        target = self._target_power(p1, current)
+        direction = _direction(target)
         power = 0
         if self._direction_allowed(direction, soc, allow_discharge):
             power = int(min(abs(target), self._max_power(direction)))
-        if power <= deadband:
+        if power <= self._get_param("regulation_deadband"):
             await self._regulate_idle("grid_regulation_idle")
             return
+        await self._command_power(direction, power)
 
+    async def _regulate_without_meter(self) -> None:
+        """Hold the battery while the meter has no recent reading."""
+        # An unknown mode may be a power left over from before.
+        if self._current_mode not in ("idle", "self_consume"):
+            await self._regulate_idle("grid_regulation_no_meter")
+        else:
+            self._set_decision("grid_regulation_no_meter")
+
+    def _settle_time(self) -> timedelta:
+        """How long a write takes to show on the meter."""
+        return timedelta(seconds=self._get_param("regulation_settle_time"))
+
+    def _settled_at(self) -> datetime | None:
+        """When the last write has had its settle time."""
+        if not self._regulation_written_at:
+            return None
+        return self._regulation_written_at + self._settle_time()
+
+    def _meter_lags(
+        self, settled_at: datetime, oldest: datetime, newest: datetime
+    ) -> bool:
+        """Whether the meter has yet to show the last write's effect."""
+        if newest < settled_at:
+            return True
+        # Both sensors of a split meter have to show it. One that only
+        # reports changes gets a second settle time.
+        return oldest < settled_at and dt_util.utcnow() < (
+            settled_at + self._settle_time()
+        )
+
+    def _is_balanced(self, p1: float, current: float) -> bool:
+        """Whether the grid is close enough to its setpoint under a mode that
+        regulation knows."""
+        if self._current_mode not in ("charge", "discharge", "idle"):
+            return False
+        return not self._off_setpoint(p1, current)
+
+    def _target_power(self, p1: float, current: float) -> float:
+        """The battery power that would put the grid on its setpoint."""
+        target = current + (p1 - self._grid_setpoint(current))
+        if target < 0 and not self._grid_charge_allowed():
+            # Charge from no more than the surplus.
+            target = max(target, min(0.0, current + p1))
+        return target
+
+    async def _command_power(self, direction: str, power: int) -> None:
+        """Command `power`, unless the running command is close enough to it
+        and within its limit."""
         self._set_decision(f"grid_regulation_{direction}")
+        commanded = abs(self._commanded_power())
         if self._current_mode != direction:
             await self._set_mode(direction, power, immediate=True)
-        elif abs(power - abs(self._commanded_power())) > deadband:
+        elif commanded > self._max_power(direction) or abs(
+            power - commanded
+        ) > self._get_param("regulation_deadband"):
             await self._adjust_power(direction, power, immediate=True)
         else:
             return

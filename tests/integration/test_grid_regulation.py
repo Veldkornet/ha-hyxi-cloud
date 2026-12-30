@@ -112,10 +112,12 @@ class Rig:
             METER, str(self.load - self.battery), force_update=True
         )
 
-    async def step(self, seconds: float = 11) -> None:
+    async def step(self, seconds: float = 11, *, battery_read: bool = True) -> None:
         """Let time pass, take a meter reading and make a decision."""
         self.freezer.tick(timedelta(seconds=seconds))
         self.coordinator.hyxi_metadata["last_success"] = dt_util.utcnow()
+        if battery_read:
+            self.metrics["_battery_read_at"] = dt_util.utcnow().timestamp()
         self.read_meter()
         await self.engine._make_decision()
 
@@ -236,6 +238,48 @@ async def test_power_limits_and_a_battery_delivering_less(rig: Rig):
     rig.load = 1500
     await rig.step()
     assert rig.writes[-1] == ("discharge", 1450)
+
+
+@pytest.mark.parametrize(("load", "mode"), [(2050, "discharge"), (-2000, "charge")])
+async def test_a_lowered_power_limit_applies_to_a_balanced_grid(rig: Rig, load, mode):
+    rig.set("switch", "em_grid_charge_allowed", "on")
+    rig.load = load
+    await rig.step()
+    power = rig.writes[-1][1]
+    await rig.step()
+    assert rig.writes == [(mode, power)]
+
+    # Less than the deadband under the command, so only the limit moves it.
+    rig.set("number", f"em_max_{mode}_power", str(power - 20))
+    await rig.step()
+    assert rig.writes[-1] == (mode, power - 20)
+    await rig.step()
+    assert len(rig.writes) == 2
+
+
+async def test_a_blocked_command_is_dropped_though_nothing_flows(rig: Rig):
+    """A discharge the battery isn't delivering is still on it, so it goes once
+    discharging isn't allowed, even with the grid at its setpoint."""
+    rig.load = 1050
+    await rig.step()
+    rig.limit = 0
+    rig.battery = 0
+    rig.metrics["batP"] = 0
+    rig.load = 50
+    _protection(rig, block_discharge=True)
+    await rig.step()
+    assert rig.writes[-1] == ("idle", 0)
+
+
+async def test_a_battery_reading_from_before_the_command_is_not_used(rig: Rig):
+    """A poll can succeed without the battery block, so its old 0 W mustn't
+    replace the commanded power."""
+    rig.load = 1050
+    await rig.step()
+    rig.metrics["batP"] = 0
+    rig.load = 2050
+    await rig.step(battery_read=False)
+    assert rig.writes[-1] == ("discharge", 2000)
 
 
 async def test_switching_off_returns_to_self_consume(rig: Rig):
