@@ -138,6 +138,9 @@ HALF_ASLEEP_BUS_VOLTS = 400
 # have woken the battery for use.
 SLEEP_OWED_SECONDS = 300
 WORK_STATE_STANDBY = 1
+# Below the smallest battery: a smaller reading at 5020 is in another unit, as
+# the Ah of HYXI's document would be.
+MIN_CAPACITY_WH = 1000
 
 NOT_AWAKE = "the battery did not report awake after a wake-up command"
 
@@ -190,8 +193,11 @@ def _to_watts(kilowatts: float | None) -> float | None:
 
 
 def _wh_to_kwh(watt_hours: int | None) -> float | None:
-    """Convert a Wh register to the kWh the metric vocabulary uses."""
-    return None if watt_hours is None else watt_hours / 1000
+    """Convert the Wh capacity register to the kWh the metric vocabulary uses,
+    or None for a figure too small to be watt-hours."""
+    if watt_hours is None or watt_hours < MIN_CAPACITY_WH:
+        return None
+    return watt_hours / 1000
 
 
 def _enabled_when(raw: int | None, *, enabled_value: int) -> bool | None:

@@ -31,7 +31,7 @@ from custom_components.hyxi_cloud.modbus.client import (
 )
 from custom_components.hyxi_cloud.modbus.registers import HaloBattery, HaloGrid
 from tests.integration import settings_refresh_asserts as refresh
-from tests.integration.entries import lookup_entity_id
+from tests.integration.entries import lookup_entity_id, seed_cache
 
 _SIGNATURE_ADDRESSES = {
     address for _family, _space, address in MODBUS_FAMILY_SIGNATURES
@@ -1121,6 +1121,51 @@ async def test_halo_battery_capacity_is_shown_in_kwh_and_used_by_the_em(hass):
     assert float(state.state) == 3.13  # shown to two decimals
     assert state.attributes["unit_of_measurement"] == "kWh"
     assert entry.runtime_data.engine._get_battery_capacity() == 3133
+    device = dr.async_get(hass).async_get(registry.async_get(capacity).device_id)
+    assert device.name.startswith("Battery")
+
+
+@pytest.mark.asyncio
+async def test_a_cached_capacity_in_ah_does_not_bring_its_sensor_back(
+    hass, hass_storage
+):
+    """A cache saved by an earlier version still carries the "Ah" reading."""
+    entry = _modbus_entry(hass, modbus_family="halo")
+    sn = "10201234567810"
+    seed_cache(
+        hass_storage,
+        entry,
+        {
+            sn: {
+                "model": "HYX-MS3000AC",
+                "device_type_code": "MICRO_STORAGE_ALL_IN_ONE",
+                "metrics": {"batCapacityAh": 3133, "batSoc": 50},
+            }
+        },
+    )
+    with patch(
+        "homeassistant.components.modbus.connection.ModbusConnection",
+        return_value=_seeded_connection(),
+    ):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+
+    registry = er.async_get(hass)
+    assert (
+        registry.async_get_entity_id(
+            "sensor", DOMAIN, f"hyxi_modbus_{sn}_batCapacityAh"
+        )
+        is None
+    )
+    assert "batCapacityAh" not in entry.runtime_data.data[sn]["metrics"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("register", "kwh"), [(1000, 1.0), (300, None), (0, None)])
+async def test_a_capacity_too_small_for_watt_hours_is_left_out(client, register, kwh):
+    client._unit.input[5020] = register
+    devices = await client.async_read_all()
+    assert next(iter(devices.values()))["metrics"].get("batCap") == kwh
 
 
 def _seeded_hybrid_connection() -> MockModbusConnection:
