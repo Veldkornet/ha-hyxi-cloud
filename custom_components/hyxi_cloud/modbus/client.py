@@ -128,9 +128,12 @@ WAKE_SECONDS = 10
 WAKE_ATTEMPTS = 2
 SLEEP_SETTLE_SECONDS = 60
 # A sleep command sometimes only half takes: the grid side sleeps, but the DC
-# bus (4106) stays up and the battery keeps draining. A bus still above this
-# once the command has settled marks that.
-HALF_ASLEEP_BUS_VOLTS = 100
+# bus (4106) stays up, at 437 V or more, and the battery keeps draining. After a
+# sleep that takes, the bus falls, on some units only over several minutes. So
+# it is judged after HALF_ASLEEP_CHECK_SECONDS, and counts as still up from
+# HALF_ASLEEP_BUS_VOLTS.
+HALF_ASLEEP_CHECK_SECONDS = 300
+HALF_ASLEEP_BUS_VOLTS = 400
 # A sleep still owed after this long is dropped: by then something else may
 # have woken the battery for use.
 SLEEP_OWED_SECONDS = 300
@@ -878,7 +881,7 @@ class HyxiModbusClient:
         app during the retry's wait can't be told from the retry's own, so
         the second sleep command overrides it.
         """
-        await asyncio.sleep(SLEEP_SETTLE_SECONDS)
+        await asyncio.sleep(HALF_ASLEEP_CHECK_SECONDS)
         async with self._command_lock:
             if not await self._is_half_asleep():
                 return
@@ -920,7 +923,7 @@ class HyxiModbusClient:
                 return
             self._slept_at = time.monotonic()
             self._set_sleep_state(sleep_owed=False)
-        await asyncio.sleep(SLEEP_SETTLE_SECONDS)
+        await asyncio.sleep(HALF_ASLEEP_CHECK_SECONDS)
         async with self._command_lock:
             if await self._is_half_asleep():
                 _LOGGER.warning(
@@ -941,7 +944,7 @@ class HyxiModbusClient:
         return (
             self.status.work_state == WORK_STATE_STANDBY
             and voltage is not None
-            and voltage > HALF_ASLEEP_BUS_VOLTS
+            and voltage >= HALF_ASLEEP_BUS_VOLTS
         )
 
     async def wake_up(self, device_sn: str) -> None:
