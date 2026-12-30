@@ -802,7 +802,7 @@ def _remove_modbus_capacity_ah_sensor(hass: HomeAssistant, entry: ConfigEntry) -
         if reg_entry.domain == "sensor" and reg_entry.unique_id.endswith(
             "_batCapacityAh"
         ):
-            _LOGGER.debug("Removing obsolete HYXI sensor %s", reg_entry.entity_id)
+            _LOGGER.debug("Removing the Battery Capacity (Ah) sensor")
             registry.async_remove(reg_entry.entity_id)
 
 
