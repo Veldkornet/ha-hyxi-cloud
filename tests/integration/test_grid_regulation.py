@@ -1,5 +1,6 @@
 """Grid regulation: the Energy Manager driving a HALO from the grid meter."""
 
+import asyncio
 from datetime import timedelta
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -36,6 +37,14 @@ def _protection(rig, *, holds=False, block_charge=False, block_discharge=False):
     protection.should_block_manual_charge.return_value = block_charge
     protection.should_block_manual_discharge.return_value = block_discharge
     rig.coordinator.protection_controllers["SN123"] = protection
+
+
+async def _cut_off_write(rig):
+    """A discharge command cut off while it was being sent."""
+    rig.coordinator.client.set_mode_discharge.side_effect = asyncio.CancelledError
+    rig.load = 800
+    with pytest.raises(asyncio.CancelledError):
+        await rig.step()
 
 
 class Rig:
@@ -521,3 +530,89 @@ async def test_the_night_reserve_still_takes_up_a_surplus(rig: Rig):
     rig.load = -600
     await rig.step()
     assert rig.writes == [("charge", 600)]
+
+
+async def test_stale_inverter_data_idles_a_regulated_power(rig: Rig):
+    """With the polls gone nothing steers the command, so it isn't left on."""
+    rig.load = 800
+    await rig.step()
+    rig.freezer.tick(timedelta(hours=1))
+    await rig.engine._async_step()
+    assert rig.writes[-1] == ("idle", 0)
+    assert rig.engine.decision == "stale"
+    count = len(rig.writes)
+    await rig.engine._async_step()
+    assert len(rig.writes) == count
+
+
+@pytest.mark.parametrize("by_protection", [False, True])
+async def test_readings_from_before_another_command_are_not_used(
+    rig: Rig, by_protection
+):
+    rig.load = 800
+    await rig.step()
+    rig.freezer.tick(timedelta(seconds=11))
+    rig.load = 2000
+    rig.read_meter()
+    if by_protection:
+        rig.engine.note_protection_mode("charge")
+    else:
+        await rig.engine._set_mode("charge", 500)
+    count = len(rig.writes)
+    await rig.engine._make_decision()
+    assert len(rig.writes) == count
+
+
+async def test_a_failed_write_does_not_start_the_settle_time(rig: Rig):
+    """The next decision tries again, while meter changes don't hurry it."""
+    client = rig.coordinator.client
+    send = client.set_mode_discharge.side_effect
+    client.set_mode_discharge.side_effect = HyxiApiClient.ControlError("no answer")
+    rig.load = 800
+    await rig.step()
+    assert rig.writes == []
+    assert not rig.engine._meter_needs_step(800)
+
+    client.set_mode_discharge.side_effect = send
+    await rig.step(seconds=1)
+    assert rig.writes == [("discharge", 750)]
+
+
+@pytest.mark.parametrize(
+    ("holds", "expected"), [(False, "self_consume"), (True, "idle")]
+)
+async def test_switching_off_cleans_up_a_cut_off_write(rig: Rig, holds, expected):
+    """A write cut off midway may have reached the battery."""
+    await _cut_off_write(rig)
+    _protection(rig, holds=holds)
+    rig.set("switch", "em_active_grid_regulation", "off")
+    await rig.engine._end_regulation()
+    assert rig.writes[-1][0] == expected
+    assert rig.engine._regulating is False
+
+
+async def test_a_slept_battery_is_not_woken_by_switching_off(rig: Rig):
+    rig.load = 800
+    await rig.step()
+    rig.engine.note_slept()
+    rig.set("switch", "em_active_grid_regulation", "off")
+    await rig.engine._end_regulation()
+    assert [mode for mode, _ in rig.writes] == ["discharge"]
+
+
+async def test_a_command_to_a_battery_not_confirmed_awake_stays_guarded(rig: Rig):
+    """It may still act on it, so stale data must idle it."""
+    rig.coordinator.client.asleep = True
+    rig.load = 800
+    await rig.step()
+    rig.freezer.tick(timedelta(hours=1))
+    await rig.engine._async_step()
+    assert rig.writes[-1] == ("idle", 0)
+
+
+async def test_disabling_the_em_idles_a_cut_off_write_in_the_low_soc_hold(rig: Rig):
+    await _cut_off_write(rig)
+    _protection(rig, holds=True)
+    rig.set("switch", "em_enabled", "off")
+    await rig.engine._async_step()
+    assert rig.writes[-1] == ("idle", 0)

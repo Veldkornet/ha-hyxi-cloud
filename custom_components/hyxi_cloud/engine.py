@@ -226,9 +226,10 @@ class EnergyManagerEngine:
         self._verify_tasks: set[asyncio.Task] = set()
         self._last_sent_power: dict[str, int] = {"charge": 0, "discharge": 0}
 
-        # Grid regulation: when it last wrote, and whether the battery's mode
-        # is one it set.
-        self._regulation_written_at: datetime | None = None
+        # When the battery was last commanded, when regulation last tried to,
+        # and whether a regulated power may be running.
+        self._written_at: datetime | None = None
+        self._tried_at: datetime | None = None
         self._regulating: bool = False
         self._unsub_shutdown: CALLBACK_TYPE | None = None
 
@@ -648,6 +649,12 @@ class EnergyManagerEngine:
     def note_slept(self) -> None:
         """The device was put to sleep: unless it was idling, the tracked mode
         no longer runs, so the next decision has to send one again."""
+        self._drop_tracked_mode()
+        self._regulating = False
+
+    def _drop_tracked_mode(self) -> None:
+        """Forget a mode that isn't running. Idle is what a sleeping battery
+        does, so that stays."""
         if self._current_mode != "idle":
             self._current_mode = None
             self._current_mode_trace_id = None
@@ -656,13 +663,14 @@ class EnergyManagerEngine:
         """Stop tracking a mode just sent to a battery that didn't wake, so it
         is sent again."""
         if is_asleep(self._coordinator.client):
-            self.note_slept()
+            self._drop_tracked_mode()
 
     def note_protection_mode(self, mode: str) -> None:
         """Battery protection sent `mode` itself: track it as the current
         mode, so decisions start from what the battery is actually doing."""
         if mode == self._current_mode:
             return
+        self._written_at = dt_util.utcnow()
         self._current_mode = mode
         self._current_mode_trace_id = None
         self._forget_if_asleep()
@@ -673,9 +681,23 @@ class EnergyManagerEngine:
         battery's normal mode, when no decision applies or the EM is
         switched off. Idle does only once battery protection's low-SOC hold
         no longer needs it."""
-        if self._current_mode == "idle":
+        # An unknown mode left by regulation is a cut-off write, which may
+        # still have reached the battery.
+        if self._current_mode == "idle" or (
+            self._current_mode is None and self._regulating
+        ):
             return not self._protection_holds_low_soc()
         return self._current_mode in ("charge", "discharge")
+
+    def _release_mode(self) -> str | None:
+        """The mode that takes the battery off its current one, or None to
+        leave it."""
+        if self._should_return_to_self_consume():
+            return "self_consume"
+        if self._current_mode is None and self._regulating:
+            # Unknown during the low-SOC hold: it mustn't be discharging.
+            return "idle"
+        return None
 
     def _protection_holds_low_soc(self) -> bool:
         """Whether battery protection's low-SOC hold is active: SOC reached
@@ -784,8 +806,10 @@ class EnergyManagerEngine:
         return None
 
     def _note_switched(self, immediate: bool) -> None:
-        """Start the mode-switch cooldown, unless regulation made the switch:
-        the other branches must be able to take over from it at once."""
+        """Note a mode write. It starts the mode-switch cooldown, unless
+        regulation made it: the other branches must be able to take over from
+        it at once."""
+        self._written_at = dt_util.utcnow()
         if not immediate:
             self._last_mode_switch = time.monotonic()
             self._regulating = False
@@ -830,6 +854,8 @@ class EnergyManagerEngine:
             return False
         if self._not_forwarded_paused("mode"):
             return False
+        if immediate:
+            self._tried_at = dt_util.utcnow()
 
         if mode in ("charge", "discharge"):
             power_w = int(max(1, min(power_w or 100, 10000)))
@@ -942,6 +968,8 @@ class EnergyManagerEngine:
             return False
         if self._not_forwarded_paused("mode"):
             return False
+        if immediate:
+            self._tried_at = dt_util.utcnow()
 
         target_w = int(max(1, min(target_w, 10000)))
         threshold = self._get_param("power_change_threshold")
@@ -963,6 +991,7 @@ class EnergyManagerEngine:
                 mask_sn(self._sn),
             )
             self._last_power_adjust = time.monotonic()
+            self._written_at = dt_util.utcnow()
             self._current_mode = direction
             # A dry run sends nothing, so any trace_id from an earlier
             # real send no longer describes what _current_mode reflects.
@@ -981,6 +1010,7 @@ class EnergyManagerEngine:
             else:
                 response = await client.set_mode_discharge(self._sn, target_w)
 
+            self._written_at = dt_util.utcnow()
             if not immediate:
                 self._last_power_adjust = time.monotonic()
                 self._regulating = False
@@ -1249,9 +1279,13 @@ class EnergyManagerEngine:
 
     def _meter_needs_step(self, p1: float) -> bool:
         """Whether a meter reading is worth a step ahead of the loop: the
-        last write has settled and the grid is off its setpoint."""
+        last write has settled and the grid is off its setpoint. A write that
+        failed isn't retried sooner than that either."""
+        now = dt_util.utcnow()
         settled_at = self._settled_at()
-        if settled_at and dt_util.utcnow() < settled_at:
+        if settled_at and now < settled_at:
+            return False
+        if self._tried_at and now < self._tried_at + self._settle_time():
             return False
         return self._off_setpoint(p1, self._commanded_power())
 
@@ -1266,7 +1300,11 @@ class EnergyManagerEngine:
         self._set_decision(decision)
         if self._current_mode != "idle":
             await self._set_mode("idle", immediate=True)
-            self._regulation_written_at = dt_util.utcnow()
+
+    async def _hold_while_stale(self) -> None:
+        """Idle a regulated power: nothing steers it while the data is stale."""
+        if self._regulating and self._current_mode != "self_consume":
+            await self._regulate_idle("stale")
 
     async def _regulate(self, soc: float, *, allow_discharge: bool = True) -> None:
         """Steer the battery so the grid meter settles on the grid setpoint.
@@ -1329,9 +1367,9 @@ class EnergyManagerEngine:
 
     def _settled_at(self) -> datetime | None:
         """When the last write has had its settle time."""
-        if not self._regulation_written_at:
+        if not self._written_at:
             return None
-        return self._regulation_written_at + self._settle_time()
+        return self._written_at + self._settle_time()
 
     def _meter_lags(
         self, settled_at: datetime, oldest: datetime, newest: datetime
@@ -1371,19 +1409,15 @@ class EnergyManagerEngine:
             power - commanded
         ) > self._get_param("regulation_deadband"):
             await self._adjust_power(direction, power, immediate=True)
-        else:
-            return
-        self._regulation_written_at = dt_util.utcnow()
 
     async def _end_regulation(self) -> None:
         """Once regulation is switched off, drop the power it left commanded."""
         if not self._regulating or self.regulation_on:
             return
-        if self._should_return_to_self_consume():
-            if not await self._set_mode("self_consume", immediate=True):
-                return
+        mode = self._release_mode()
+        if mode and not await self._set_mode(mode, immediate=True):
+            return
         self._regulating = False
-        self._regulation_written_at = None
 
     async def _follow_load(self, soc: float, decision: str) -> None:
         """Cover the house load: by regulating against the meter, or else with
@@ -1997,19 +2031,21 @@ class EnergyManagerEngine:
             if self._stale:
                 self._clear_stale()
             self._set_decision("disabled")
-            if self._should_return_to_self_consume():
+            if mode := self._release_mode():
                 _LOGGER.info(
-                    "EM: Disabled — forcing self_consume from %s for %s",
+                    "EM: Disabled — forcing %s from %s for %s",
+                    mode,
                     self._current_mode,
                     mask_sn(self._sn),
                 )
                 try:
-                    await self._set_mode("self_consume")
+                    await self._set_mode(mode)
                 except Exception:  # pylint: disable=broad-exception-caught
-                    _LOGGER.debug("EM: Failed to force self_consume on disable")
+                    _LOGGER.debug("EM: Failed to force %s on disable", mode)
             return
 
         if self._check_stale():
+            await self._hold_while_stale()
             return
         await self._async_decide_or_fall_back()
         await self._sleep_if_idle()
