@@ -150,6 +150,7 @@
       }
     },
     "error": {
+      "not_a_power_sensor": "Este sensor no indica potencia. Elija uno en W o kW, no un total de energía.",
       "no_public_url": "El envío necesita una URL HTTPS pública a la que pueda llegar la nube de HYXI. Configura Home Assistant Cloud o una URL HTTPS externa (Ajustes → Sistema → Red), o introduce una URL personalizada que empiece por https://."
     }
   },

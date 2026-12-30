@@ -8,9 +8,11 @@ from typing import Any
 import probatio as vol
 from aiohttp import ClientError
 from homeassistant import config_entries
+from homeassistant.const import ATTR_UNIT_OF_MEASUREMENT
 from homeassistant.core import callback
 from homeassistant.helpers import selector
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.util.unit_conversion import PowerConverter
 from hyxi_cloud_api import HyxiApiClient, HyxiAuthError
 
 from .const import (
@@ -1341,9 +1343,12 @@ class HyxiOptionsFlowHandler(config_entries.OptionsFlowWithReload):
             "Config flow: entering step_energy_manager (input provided=%s)",
             user_input is not None,
         )
+        errors: dict[str, str] = {}
         if user_input is not None:
-            self._save_energy_manager_input(user_input)
-            return self.async_create_entry(title="", data=self._options)
+            errors = self._meter_sensor_errors(user_input)
+            if not errors:
+                self._save_energy_manager_input(user_input)
+                return self.async_create_entry(title="", data=self._options)
 
         # Build inverter SN options from coordinator data. EM drives the
         # battery through the same set_mode_* surface the manual mode buttons
@@ -1356,10 +1361,25 @@ class HyxiOptionsFlowHandler(config_entries.OptionsFlowWithReload):
 
         schema = self.add_suggested_values_to_schema(
             _build_em_schema(self._config_entry.options, sn_options, current_sn),
-            self._config_entry.options,
+            # A refused form keeps what was entered.
+            self._config_entry.options if user_input is None else user_input,
         )
 
-        return self.async_show_form(step_id="energy_manager", data_schema=schema)
+        return self.async_show_form(
+            step_id="energy_manager", data_schema=schema, errors=errors
+        )
+
+    def _meter_sensor_errors(self, user_input: dict) -> dict[str, str]:
+        """An error for each meter sensor that reports something other than
+        power, whose readings would be taken as W. A sensor without a unit is
+        accepted."""
+        errors = {}
+        for key in (CONF_EM_P1_ENTITY, CONF_EM_P1_EXPORT_ENTITY):
+            state = self.hass.states.get(user_input.get(key) or "")
+            unit = state.attributes.get(ATTR_UNIT_OF_MEASUREMENT) if state else None
+            if unit and unit not in PowerConverter.VALID_UNITS:
+                errors[key] = "not_a_power_sensor"
+        return errors
 
     def _get_sns_where(self, matches: Callable[[str], bool]) -> list[str]:
         """Get serial numbers of coordinator devices whose normalized type

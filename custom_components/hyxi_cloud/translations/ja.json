@@ -150,6 +150,7 @@
       }
     },
     "error": {
+      "not_a_power_sensor": "このセンサーは電力を報告していません。積算電力量ではなく、W または kW のセンサーを選択してください。",
       "no_public_url": "プッシュには、HYXI のクラウドから到達できる公開 HTTPS URL が必要です。Home Assistant Cloud または外部 HTTPS URL を設定するか（設定 → システム → ネットワーク）、https:// で始まるカスタム URL を入力してください。"
     }
   },

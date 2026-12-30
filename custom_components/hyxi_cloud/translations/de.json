@@ -150,6 +150,7 @@
       }
     },
     "error": {
+      "not_a_power_sensor": "Dieser Sensor meldet keine Leistung. Wählen Sie einen in W oder kW, keinen Energiezähler.",
       "no_public_url": "Push benötigt eine öffentliche HTTPS-URL, die die HYXI-Cloud erreichen kann. Richte Home Assistant Cloud oder eine externe HTTPS-URL ein (Einstellungen → System → Netzwerk) oder gib eine eigene URL ein, die mit https:// beginnt."
     }
   },

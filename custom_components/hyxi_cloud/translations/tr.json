@@ -150,6 +150,7 @@
       }
     },
     "error": {
+      "not_a_power_sensor": "Bu sensör güç bildirmiyor. Enerji toplamı değil, W veya kW cinsinden bir sensör seçin.",
       "no_public_url": "Push için HYXI bulutunun erişebileceği herkese açık bir HTTPS URL'si gerekir. Home Assistant Cloud'u veya harici bir HTTPS URL'sini ayarlayın (Ayarlar → Sistem → Ağ) ya da https:// ile başlayan özel bir URL girin."
     }
   },
