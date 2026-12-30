@@ -810,9 +810,11 @@ class EnergyManagerEngine:
         regulation made it: the other branches must be able to take over from
         it at once."""
         self._written_at = dt_util.utcnow()
+        # Set again after a regulation write: a sleep while it waited to be
+        # sent will have cleared it.
+        self._regulating = immediate
         if not immediate:
             self._last_mode_switch = time.monotonic()
-            self._regulating = False
 
     def _record_dry_run_mode(
         self, mode: str, power_w: int | None, *, immediate: bool
@@ -1011,9 +1013,9 @@ class EnergyManagerEngine:
                 response = await client.set_mode_discharge(self._sn, target_w)
 
             self._written_at = dt_util.utcnow()
+            self._regulating = immediate
             if not immediate:
                 self._last_power_adjust = time.monotonic()
-                self._regulating = False
             self._not_forwarded.forwarded("mode")
             if protection is not None and protection.superseded(seq):
                 return False

@@ -616,3 +616,25 @@ async def test_disabling_the_em_idles_a_cut_off_write_in_the_low_soc_hold(rig: R
     rig.set("switch", "em_enabled", "off")
     await rig.engine._async_step()
     assert rig.writes[-1] == ("idle", 0)
+
+
+@pytest.mark.parametrize("adjusting", [False, True])
+async def test_a_sleep_while_a_command_waits_does_not_unguard_it(rig: Rig, adjusting):
+    """A sleep noted before a queued command goes out leaves the command
+    running, so it still has to be idled on stale data."""
+    rig.load = 800
+    if adjusting:
+        await rig.step()
+        rig.load = 2000
+    client = rig.coordinator.client
+
+    def slept_first(_sn, watts):
+        rig.engine.note_slept()
+        return rig._command("discharge", watts)
+
+    client.set_mode_discharge.side_effect = slept_first
+    await rig.step()
+    assert rig.writes[-1][0] == "discharge"
+    rig.freezer.tick(timedelta(hours=1))
+    await rig.engine._async_step()
+    assert rig.writes[-1] == ("idle", 0)
