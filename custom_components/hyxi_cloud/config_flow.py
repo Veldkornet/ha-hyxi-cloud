@@ -265,7 +265,7 @@ def _build_em_schema(
             # when the field is left empty, and "" isn't an entity. The
             # options flow suggests their saved values instead.
             vol.Optional(CONF_EM_P1_EXPORT_ENTITY): selector.EntitySelector(
-                selector.EntitySelectorConfig(domain="sensor", device_class="power")
+                selector.EntitySelectorConfig(domain="sensor")
             ),
             vol.Optional(CONF_EM_EXTRA_PV_ENTITIES): selector.EntitySelector(
                 selector.EntitySelectorConfig(
