@@ -868,7 +868,7 @@ EM_DEFAULTS: dict[str, int | float] = {
     "max_grid_export": 0,
     "grid_setpoint": 50,
     "regulation_deadband": 50,
-    "regulation_settle_time": 10,
+    "regulation_settle_time": 15,
 }
 EM_LOOP_INTERVAL = 15  # seconds
 
