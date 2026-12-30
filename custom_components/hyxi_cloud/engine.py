@@ -1162,11 +1162,18 @@ class EnergyManagerEngine:
             for entity_id in (self._p1_entity, self._p1_export_entity)
             if entity_id
         ]
-        reports = [state.last_reported for state in states if state]
-        # Stale only when neither reports: a sensor whose value holds still
-        # may not report again.
-        if dt_util.utcnow() - max(reports) > REGULATION_METER_TIMEOUT:
+        readings = [state for state in states if state]
+        now = dt_util.utcnow()
+        quiet = [
+            state
+            for state in readings
+            if now - state.last_reported > REGULATION_METER_TIMEOUT
+        ]
+        # One sensor of a split meter may go quiet at zero, while power flows
+        # the other way. A quiet reading of anything else is stale.
+        if len(quiet) == len(readings) or any(_power_w(state) for state in quiet):
             return None
+        reports = [state.last_reported for state in readings]
         return power, min(reports), max(reports)
 
     def _commanded_power(self) -> float:
@@ -1257,7 +1264,8 @@ class EnergyManagerEngine:
         self._regulating = True
         meter = self._fresh_meter()
         if meter is None:
-            if self._current_mode in ("charge", "discharge"):
+            # An unknown mode may be a power left over from before.
+            if self._current_mode not in ("idle", "self_consume"):
                 await self._regulate_idle("grid_regulation_no_meter")
             else:
                 self._set_decision("grid_regulation_no_meter")
@@ -1652,6 +1660,8 @@ class EnergyManagerEngine:
         if not s.solar_producing and s.is_night:
             if s.soc > s.soc_min:
                 await self._follow_load(s.soc, "night_self_consume")
+            elif self.regulation_on:
+                await self._regulate(s.soc, allow_discharge=False)
             else:
                 self._set_decision("night_reserve_hold")
                 if self._current_mode != "idle":

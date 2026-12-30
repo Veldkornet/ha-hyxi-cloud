@@ -450,3 +450,30 @@ async def test_waits_for_both_sensors_of_a_split_meter(rig: Rig):
     assert rig.writes == [("discharge", 750)]
     await decide(10, "400")
     assert rig.writes[-1] == ("discharge", 1100)
+
+
+@pytest.mark.parametrize(("exported", "usable"), [("0", True), ("300", False)])
+async def test_a_quiet_sensor_of_a_split_meter(rig: Rig, exported, usable):
+    """A sensor quiet at zero is fine, while one stuck on a power isn't."""
+    rig.engine._p1_export_entity = "sensor.p1_export"
+    rig.hass.states.async_set("sensor.p1_export", exported)
+    rig.freezer.tick(timedelta(seconds=61))
+    rig.hass.states.async_set(METER, "800", force_update=True)
+    assert (rig.engine._fresh_meter() is not None) is usable
+
+
+@pytest.mark.parametrize(
+    ("tracked", "expected"), [(None, ["idle"]), ("self_consume", [])]
+)
+async def test_without_a_meter_an_unknown_mode_is_idled(rig: Rig, tracked, expected):
+    rig.engine._current_mode = tracked
+    await rig.engine._make_decision()
+    assert [mode for mode, _ in rig.writes] == expected
+
+
+async def test_the_night_reserve_still_takes_up_a_surplus(rig: Rig):
+    rig.set("switch", "em_night_mode", "on")
+    rig.metrics["batSoc"] = "20"
+    rig.load = -600
+    await rig.step()
+    assert rig.writes == [("charge", 600)]
