@@ -70,6 +70,14 @@ jobs:
       - name: Install dependencies
         run: uv sync --extra test
 
+      # uv.lock only follows our minimum versions; test against what the
+      # locked Home Assistant installs. Later `uv run` calls must not re-sync
+      # the environment back to the lock.
+      - name: Install Home Assistant's Modbus requirements
+        run: |
+          uv run python tools/install_core_modbus.py
+          echo "UV_NO_SYNC=1" >> "$GITHUB_ENV"
+
       - name: Run Unit Tests
         run: uv run pytest tests/ --ignore=tests/integration -v -p no:warnings --cov --cov-report=
 

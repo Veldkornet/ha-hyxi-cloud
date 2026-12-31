@@ -37,6 +37,8 @@ CI runs two separate suites and then checks their combined coverage, which must 
 
 ```bash
 uv sync --extra test
+uv run python tools/install_core_modbus.py  # the Modbus versions Home Assistant pins
+export UV_NO_SYNC=1  # stops `uv run` putting the locked versions back
 uv run pytest tests/ --ignore=tests/integration -p no:warnings --cov --cov-report=
 HYXI_INTEGRATION_TEST=1 uv run pytest tests/integration -p no:warnings --cov --cov-append --cov-report=
 uv run coverage report -m --fail-under=100
