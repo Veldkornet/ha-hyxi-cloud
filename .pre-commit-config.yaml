@@ -1,5 +1,10 @@
 default_language_version:
     python: python3.14
+# Dependabot updates the hooks (.github/dependabot.yml). pre-commit.ci can't
+# turn its own updates off, so they run as rarely as it allows.
+ci:
+  autoupdate_schedule: quarterly
+
 repos:
   - repo: https://github.com/astral-sh/ruff-pre-commit
     rev: v0.17.8
