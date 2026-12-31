@@ -57,6 +57,7 @@ from .const import (
     mask_subscription_code,
     modbus_params,
     normalize_device_type,
+    wants_battery_control,
 )
 from .coordinator import (
     HyxiConfigEntry,
@@ -107,6 +108,9 @@ if TYPE_CHECKING:
 
 
 _LOGGER = logging.getLogger(__name__)
+
+# hass.data key: the entries whose next setup reads before creating entities.
+_BLOCKING_FIRST_POLL = f"{DOMAIN}_blocking_first_poll"
 
 
 async def _build_modbus_coordinator(
@@ -261,10 +265,24 @@ async def async_setup_entry(hass: HomeAssistant, entry: HyxiConfigEntry) -> bool
     # in _async_update_data requires no additional disk read.
     await coordinator.async_preload_cache()
 
+    # A Modbus read takes seconds, so with cached devices to build the
+    # entities from, the first one runs after setup. Not where the battery can
+    # be controlled: protection, the Energy Manager and manual commands go by
+    # the device's readings from the start.
+    blocking = hass.data.setdefault(_BLOCKING_FIRST_POLL, set())
+    defer_first_poll = (
+        modbus
+        and bool(coordinator.data)
+        and not wants_battery_control(entry)
+        and entry.entry_id not in blocking
+    )
+    blocking.discard(entry.entry_id)
+
     try:
         if discovery is not None:
             await _async_first_discovery(discovery, coordinator)
-        await coordinator.async_config_entry_first_refresh()
+        if not defer_first_poll:
+            await coordinator.async_config_entry_first_refresh()
     except ConfigEntryAuthFailed:
         _LOGGER.error("Authentication failed during setup")
         raise
@@ -322,6 +340,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: HyxiConfigEntry) -> bool
         # After the platforms, so each is listening for new devices.
         _track_new_devices(hass, entry, coordinator, discovery)
 
+    if defer_first_poll:
+        _start_deferred_first_poll(hass, entry, coordinator)
+
     _LOGGER.debug(
         "HYXI Cloud entry %s setup complete: %d devices, protection=%s, engine=%s",
         entry.entry_id,
@@ -331,6 +352,46 @@ async def async_setup_entry(hass: HomeAssistant, entry: HyxiConfigEntry) -> bool
     )
 
     return True
+
+
+def _reported_keys(devices: dict[str, dict]) -> set[tuple[str, str | None]]:
+    """Each device and each metric it reports, which the platforms create
+    entities from. Keys starting with "_" are internal markers."""
+    return {(sn, None) for sn in devices} | {
+        (sn, key)
+        for sn, dev_data in devices.items()
+        for key in dev_data.get("metrics") or {}
+        if not key.startswith("_")
+    }
+
+
+@callback
+def _start_deferred_first_poll(
+    hass: HomeAssistant,
+    entry: ConfigEntry,
+    coordinator: HyxiDataUpdateCoordinator,
+) -> None:
+    """Run the first poll in the background. If it reports a device or metric
+    the cache didn't have, reload, reading before setup this time, so that
+    their entities are created."""
+    cached = _reported_keys(coordinator.data)
+    checked = False
+
+    @callback
+    def _on_poll() -> None:
+        nonlocal checked
+        if checked or coordinator.hyxi_metadata.get("last_success") is None:
+            return
+        checked = True
+        if _reported_keys(coordinator.data) - cached:
+            _LOGGER.debug("HYXI reports more than was cached; reloading")
+            hass.data[_BLOCKING_FIRST_POLL].add(entry.entry_id)
+            hass.config_entries.async_schedule_reload(entry.entry_id)
+
+    entry.async_on_unload(coordinator.async_add_listener(_on_poll))
+    entry.async_create_background_task(
+        hass, coordinator.async_refresh(), "hyxi_cloud_first_poll"
+    )
 
 
 def _cloud_client(hass: HomeAssistant, entry: ConfigEntry) -> HyxiApiClient | None:

@@ -766,6 +766,11 @@ def is_battery_control_enabled(entry: Any) -> bool:
     return False
 
 
+def wants_battery_control(entry: Any) -> bool:
+    """Return True if device control or the Energy Manager is turned on."""
+    return is_battery_control_enabled(entry) or bool(entry.options.get(CONF_EM_ENABLED))
+
+
 # Device types with a battery this integration can control.
 ENERGY_STORAGE_DEVICE_TYPES = ("hybrid_inverter", "all_in_one", "micro_ess")
 

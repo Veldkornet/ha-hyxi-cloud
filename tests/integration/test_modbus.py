@@ -10,6 +10,7 @@ the device correctly.
 import asyncio
 import math
 import time
+from contextlib import contextmanager
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -1057,6 +1058,17 @@ def _seeded_connection() -> MockModbusConnection:
     return connection
 
 
+@contextmanager
+def _seeded_device():
+    """Serve the seeded HALO, on a new connection each time one is opened,
+    as a reload closes the one before it."""
+    with patch(
+        "homeassistant.components.modbus.connection.ModbusConnection",
+        side_effect=lambda *args, **kwargs: _seeded_connection(),
+    ):
+        yield
+
+
 @pytest.mark.asyncio
 async def test_setup_removes_stale_bms_alarm_sensors(hass):
     """batAlarm1-3 left in the registry by an older version are removed
@@ -1143,12 +1155,10 @@ async def test_a_cached_capacity_in_ah_does_not_bring_its_sensor_back(
             }
         },
     )
-    with patch(
-        "homeassistant.components.modbus.connection.ModbusConnection",
-        return_value=_seeded_connection(),
-    ):
+    with _seeded_device():
         assert await hass.config_entries.async_setup(entry.entry_id)
-        await hass.async_block_till_done()
+        # The first poll reports more than was cached, which reloads.
+        await hass.async_block_till_done(wait_background_tasks=True)
 
     registry = er.async_get(hass)
     assert (
