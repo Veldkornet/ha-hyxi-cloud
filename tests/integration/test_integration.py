@@ -21,6 +21,8 @@ from custom_components.hyxi_cloud.const import (
     CONF_MODBUS_UNIT,
     CONF_SECRET_KEY,
     CONF_TRANSPORT,
+    CONFIG_MINOR_VERSION,
+    CONFIG_VERSION,
     DOMAIN,
     MODBUS_TYPE_SERIAL,
     MODBUS_TYPE_TCP,
@@ -526,6 +528,8 @@ def _existing_modbus_entry(hass: HomeAssistant, **overrides) -> MockConfigEntry:
         data=data,
         unique_id="192.168.1.50:502:1",
         title="HYXI Modbus (192.168.1.50)",
+        version=CONFIG_VERSION,
+        minor_version=CONFIG_MINOR_VERSION,
     )
     entry.add_to_hass(hass)
     return entry
