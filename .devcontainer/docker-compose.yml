@@ -34,7 +34,7 @@ services:
   # logic of its own -- the live Home Assistant instance is the included
   # `homeassistant` service above.
   devcontainer:
-    image: mcr.microsoft.com/devcontainers/base:bookworm
+    image: mcr.microsoft.com/devcontainers/python:3.14-bookworm
     volumes:
       - ..:/workspaces/ha-hyxi-cloud:cached
       # .venv lives inside the repo, which is otherwise bind-mounted

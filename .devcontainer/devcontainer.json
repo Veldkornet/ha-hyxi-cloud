@@ -9,12 +9,6 @@
   "initializeCommand": "bash .devcontainer/initialize.sh",
   "postCreateCommand": "bash .devcontainer/postCreate.sh",
 
-  "features": {
-    "ghcr.io/devcontainers/features/python:1": {
-      "version": "3.14"
-    }
-  },
-
   "forwardPorts": [8123, 5678],
   "portsAttributes": {
     "8123": { "label": "Home Assistant UI", "onAutoForward": "notify" },
