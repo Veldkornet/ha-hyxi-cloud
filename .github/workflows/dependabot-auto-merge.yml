@@ -38,17 +38,22 @@ jobs:
         id: verify
         env:
           UPDATED_DEPENDENCIES: ${{ steps.metadata.outputs.updated-dependencies-json }}
+          ECOSYSTEM: ${{ steps.metadata.outputs.package-ecosystem }}
         run: |
           set -euo pipefail
 
-          ALLOWED_DEPS=("actions/checkout" "actions/dependency-review-action" "actions/download-artifact" "actions/github-script" "actions/labeler" "actions/stale" "actions/upload-artifact" "amannn/action-semantic-pull-request" "astral-sh/setup-uv" "dependabot/fetch-metadata" "github/codeql-action" "github/codeql-action/init" "github/codeql-action/analyze" "github/codeql-action/upload-sarif" "gitleaks/gitleaks-action" "google/osv-scanner-action/osv-scanner-action" "hacs/action" "home-assistant/actions/hassfest" "ossf/scorecard-action" "release-drafter/release-drafter" "softprops/action-gh-release" "step-security/harden-runner" "pytest-cov" "hypothesis" "mypy" "packaging" "pytest-homeassistant")
+          ALLOWED_DEPS=("actions/checkout" "actions/dependency-review-action" "actions/download-artifact" "actions/github-script" "actions/labeler" "actions/stale" "actions/upload-artifact" "amannn/action-semantic-pull-request" "astral-sh/setup-uv" "dependabot/fetch-metadata" "github/codeql-action" "github/codeql-action/init" "github/codeql-action/analyze" "github/codeql-action/upload-sarif" "gitleaks/gitleaks-action" "google/osv-scanner-action/osv-scanner-action" "hacs/action" "home-assistant/actions/hassfest" "ossf/scorecard-action" "release-drafter/release-drafter" "softprops/action-gh-release" "step-security/harden-runner" "peter-evans/create-pull-request" "pytest-cov" "hypothesis" "mypy" "packaging" "pytest-homeassistant")
 
           DEPS_JSON=${UPDATED_DEPENDENCIES:-[]}
           ALLOWED=true
 
           # We avoid exiting with a non-zero status below so we don't put a confusing
           # red 'X' (failed CI check) on PRs that simply require a manual review.
-          if [ "$(jq 'length' <<< "$DEPS_JSON")" -eq 0 ]; then
+          # Every pre-commit hook may merge by itself; other ecosystems are
+          # limited to the list above.
+          if [ "$ECOSYSTEM" = "pre_commit" ]; then
+            ALLOWED=true
+          elif [ "$(jq 'length' <<< "$DEPS_JSON")" -eq 0 ]; then
             echo "::notice title=Manual Review Required::No dependencies found in metadata. Skipping auto-merge."
             ALLOWED=false
           else

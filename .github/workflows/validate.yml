@@ -9,14 +9,9 @@ on:
       - '**.png'
       - 'docs/**'
       - '.github/**'
+  # Runs on every PR: it is a required check, and a skipped one never reports.
   pull_request:
     branches: [ main ]
-    paths-ignore:
-      - '**.md'
-      - '**.jpg'
-      - '**.png'
-      - 'docs/**'
-      - '.github/**'
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}

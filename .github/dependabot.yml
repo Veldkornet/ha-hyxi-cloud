@@ -5,6 +5,9 @@ updates:
     directory: "/"
     schedule:
       interval: "weekly"
+    # Updates merge themselves, so give a bad release time to be noticed.
+    cooldown:
+      default-days: 7
     # Minor and patch bumps share one PR so they can't conflict on workflow files; major bumps get their own.
     groups:
       # The CodeQL actions must move to a new major version together.
@@ -16,9 +19,6 @@ updates:
       actions:
         patterns:
           - "*"
-        # Not on the auto-merge allowlist, so it gets its own PR.
-        exclude-patterns:
-          - "peter-evans/create-pull-request"
         update-types:
           - "minor"
           - "patch"
@@ -28,6 +28,28 @@ updates:
     directory: "/"
     schedule:
       interval: "weekly"
+    cooldown:
+      default-days: 7
+      # Home Assistant's own releases, and this project's API client.
+      exclude:
+        - "pytest-homeassistant"
+        - "hyxi-cloud-api"
     ignore:
       # The version comes from Core's `modbus` manifest; see pyproject.toml.
       - dependency-name: "pymodbus"
+
+  # 3. Keep the pre-commit hooks up to date
+  - package-ecosystem: "pre-commit"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    # Hooks run on contributors' machines.
+    cooldown:
+      default-days: 7
+    groups:
+      pre-commit:
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
