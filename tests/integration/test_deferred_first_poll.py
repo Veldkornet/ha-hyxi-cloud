@@ -8,7 +8,9 @@ from unittest.mock import AsyncMock, patch
 import pytest
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers.storage import Store
 
+from custom_components.hyxi_cloud.coordinator import device_store_key
 from custom_components.hyxi_cloud.modbus.client import HyxiModbusClient
 from tests.integration.entries import lookup_entity_id, seed_cache
 from tests.integration.test_modbus import _modbus_entry, _seeded_device
@@ -80,8 +82,7 @@ async def test_setup_shows_cached_values_without_waiting_for_the_device(
 async def test_a_poll_reporting_more_than_the_cache_reloads_once(
     hass: HomeAssistant, hass_storage, unloads
 ):
-    """Sensors for metrics the cache lacked are created by a reload, from the
-    cache the poll saved."""
+    """Sensors for metrics the cache lacked are created by a reload."""
     entry = _modbus_entry(hass, modbus_family="halo")
     _seed(hass_storage, entry, {"batSoc": 50})
     with _seeded_device():
@@ -91,6 +92,29 @@ async def test_a_poll_reporting_more_than_the_cache_reloads_once(
     assert unloads.call_count == 1
     assert entry.state is ConfigEntryState.LOADED
     assert _state(hass, entry, "batSoc") == "78"
+    assert lookup_entity_id(hass, entry, "sensor", SN, "tinv") is not None
+
+
+@pytest.mark.asyncio
+async def test_new_metrics_get_sensors_when_the_cache_cannot_be_saved(
+    hass: HomeAssistant, hass_storage, unloads
+):
+    """The reload reads the device before creating entities, so it doesn't
+    rely on the first poll having saved what it read."""
+    entry = _modbus_entry(hass, modbus_family="halo")
+    _seed(hass_storage, entry, {"batSoc": 50})
+    save = Store.async_save
+
+    async def _fail_the_cache(store, data):
+        if store.key == device_store_key(entry.entry_id):
+            raise OSError("full")
+        await save(store, data)
+
+    with _seeded_device(), patch.object(Store, "async_save", _fail_the_cache):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done(wait_background_tasks=True)
+
+    assert unloads.call_count == 1
     assert lookup_entity_id(hass, entry, "sensor", SN, "tinv") is not None
 
 

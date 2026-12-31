@@ -109,9 +109,8 @@ if TYPE_CHECKING:
 
 _LOGGER = logging.getLogger(__name__)
 
-# hass.data key: the entries being reloaded to create entities for what their
-# first poll reported, which don't reload for it again.
-_RELOADING_FOR_NEW_KEYS = f"{DOMAIN}_reloading_for_new_keys"
+# hass.data key: the entries whose next setup reads before creating entities.
+_BLOCKING_FIRST_POLL = f"{DOMAIN}_blocking_first_poll"
 
 
 async def _build_modbus_coordinator(
@@ -270,9 +269,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: HyxiConfigEntry) -> bool
     # entities from, the first one runs after setup. Not where the battery can
     # be controlled: protection, the Energy Manager and manual commands go by
     # the device's readings from the start.
+    blocking = hass.data.setdefault(_BLOCKING_FIRST_POLL, set())
     defer_first_poll = (
-        modbus and bool(coordinator.data) and not wants_battery_control(entry)
+        modbus
+        and bool(coordinator.data)
+        and not wants_battery_control(entry)
+        and entry.entry_id not in blocking
     )
+    blocking.discard(entry.entry_id)
 
     try:
         if discovery is not None:
@@ -368,13 +372,10 @@ def _start_deferred_first_poll(
     coordinator: HyxiDataUpdateCoordinator,
 ) -> None:
     """Run the first poll in the background. If it reports a device or metric
-    the cache didn't have, reload once, so that their entities are created
-    from the cache that poll saved."""
-    reloading = hass.data.setdefault(_RELOADING_FOR_NEW_KEYS, set())
-    reloaded = entry.entry_id in reloading
-    reloading.discard(entry.entry_id)
+    the cache didn't have, reload, reading before setup this time, so that
+    their entities are created."""
     cached = _reported_keys(coordinator.data)
-    checked = reloaded
+    checked = False
 
     @callback
     def _on_poll() -> None:
@@ -384,7 +385,7 @@ def _start_deferred_first_poll(
         checked = True
         if _reported_keys(coordinator.data) - cached:
             _LOGGER.debug("HYXI reports more than was cached; reloading")
-            reloading.add(entry.entry_id)
+            hass.data[_BLOCKING_FIRST_POLL].add(entry.entry_id)
             hass.config_entries.async_schedule_reload(entry.entry_id)
 
     entry.async_on_unload(coordinator.async_add_listener(_on_poll))
