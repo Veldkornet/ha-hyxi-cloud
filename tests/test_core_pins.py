@@ -68,6 +68,9 @@ def test_pymodbus_floor_satisfied_by_core() -> None:
 
     assert declared, "pyproject.toml no longer declares pymodbus"
     for req in declared:
+        assert any(spec.operator == ">=" for spec in req.specifier), (
+            f"{req} needs a minimum version"
+        )
         assert req.specifier.contains(core), (
             f"Core's modbus integration pins pymodbus=={core}, which doesn't "
             f"satisfy our requirement {req}"
