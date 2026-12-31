@@ -11,7 +11,6 @@ from homeassistant.helpers.storage import Store
 
 from .const import (
     BATTERY_SENSORS,
-    CONF_EM_ENABLED,
     CONF_EM_FORECAST_POWER_ENTITY,
     CONF_EM_INVERTER_SN,
     DOMAIN,
@@ -33,6 +32,7 @@ from .const import (
     normalize_device_type,
     offers_device_control,
     unique_id_prefix,
+    wants_battery_control,
 )
 from .coordinator import HyxiDataUpdateCoordinator
 
@@ -898,7 +898,7 @@ def _retire_cloud_battery_control(
     with its device, and device control too unless microinverters still
     use it.
     """
-    if not (is_battery_control_enabled(entry) or entry.options.get(CONF_EM_ENABLED)):
+    if not wants_battery_control(entry):
         return
     types = {device_type_of(dev_data) for dev_data in (coordinator.data or {}).values()}
     controllable = any(is_control_capable_device_type(entry, t) for t in types)
