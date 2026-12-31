@@ -75,7 +75,7 @@ jobs:
       # the environment back to the lock.
       - name: Install Home Assistant's Modbus requirements
         run: |
-          uv run python tools/install_core_modbus.py
+          .venv/bin/python tools/install_core_modbus.py
           echo "UV_NO_SYNC=1" >> "$GITHUB_ENV"
 
       - name: Run Unit Tests
