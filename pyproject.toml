@@ -35,9 +35,9 @@ dependencies = [
 # not provide, and the test extra needs it for Core's `modbus` integration.
 modbus = [
     "modbus-connection[tmodbus]>=4.10.0",
-    # Exactly what Core's `modbus` manifest pins, so the tools and tests run
-    # the pymodbus Home Assistant installs; tests/test_core_pins.py checks it.
-    "pymodbus==3.13.1",
+    # A floor only: tools/install_core_modbus.py installs the version Core's
+    # `modbus` manifest pins, for CI and for a newer Home Assistant.
+    "pymodbus>=3.13.1",
 ]
 test = [
     "pytest-cov>=7.1.0",

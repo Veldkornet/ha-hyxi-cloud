@@ -1,7 +1,7 @@
-"""Smoke test that tools/fake_hyxi.py builds its device on the pinned pymodbus.
+"""Smoke test that tools/fake_hyxi.py builds its device on the installed pymodbus.
 
-The simulator only runs by hand, so without this a pymodbus pin change (see
-tests/test_core_pins.py) could break it unnoticed.
+The simulator only runs by hand, so without this a pymodbus upgrade (see
+tools/install_core_modbus.py) could break it unnoticed.
 """
 
 import argparse

@@ -958,7 +958,7 @@ requires-dist = [
     { name = "modbus-connection", extras = ["tmodbus"], marker = "extra == 'modbus'", specifier = ">=4.10.0" },
     { name = "mypy", marker = "extra == 'test'", specifier = ">=2.3.0" },
     { name = "packaging", marker = "extra == 'test'", specifier = ">=26.2" },
-    { name = "pymodbus", marker = "extra == 'modbus'", specifier = "==3.13.1" },
+    { name = "pymodbus", marker = "extra == 'modbus'", specifier = ">=3.13.1" },
     { name = "pytest-cov", marker = "extra == 'test'", specifier = ">=7.1.0" },
     { name = "pytest-homeassistant", marker = "extra == 'test'", specifier = "==2026.12.3" },
     { name = "tmodbus", extras = ["async-serial"], specifier = ">=0.6.2" },

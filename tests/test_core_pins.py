@@ -1,8 +1,7 @@
 """Check our Modbus dependencies against what Core's `modbus` integration pins.
 
 Reads Core's shipped manifest from the installed homeassistant distribution
-(the version uv.lock resolves) without importing homeassistant, which the
-unit tests replace with stubs.
+without importing homeassistant, which the unit tests replace with stubs.
 """
 
 import json
@@ -58,19 +57,24 @@ def _declared(package: str) -> list[Requirement]:
     return _matching(lines, package)
 
 
-def test_pymodbus_pinned_to_core() -> None:
-    """pymodbus is declared once, pinned to exactly Core's version."""
+def test_pymodbus_floor_satisfied_by_core() -> None:
+    """Core's pin satisfies the floor the tools and tests declare.
+
+    pymodbus isn't in our manifest.json: Home Assistant installs it from
+    Core's manifest.
+    """
     declared = _declared("pymodbus")
     core = _core_pin("pymodbus")
 
-    assert len(declared) == 1, (
-        f"pymodbus is declared {len(declared)} times in pyproject.toml; declare it "
-        "once (in the modbus extra) so Dependabot and uv can't disagree"
-    )
-    assert str(declared[0].specifier) == f"=={core}", (
-        f"Core's modbus integration now pins pymodbus=={core}; set the modbus "
-        f"extra in pyproject.toml to that and run `uv lock`"
-    )
+    assert declared, "pyproject.toml no longer declares pymodbus"
+    for req in declared:
+        assert any(spec.operator == ">=" for spec in req.specifier), (
+            f"{req} needs a minimum version"
+        )
+        assert req.specifier.contains(core), (
+            f"Core's modbus integration pins pymodbus=={core}, which doesn't "
+            f"satisfy our requirement {req}"
+        )
 
 
 @pytest.mark.parametrize("package", ["modbus-connection", "tmodbus"])

@@ -29,5 +29,5 @@ updates:
     schedule:
       interval: "weekly"
     ignore:
-      # Pinned to Core's `modbus` manifest; see pyproject.toml.
+      # The version comes from Core's `modbus` manifest; see pyproject.toml.
       - dependency-name: "pymodbus"

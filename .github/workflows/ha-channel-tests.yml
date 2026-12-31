@@ -116,16 +116,11 @@ jobs:
           uv pip list | grep -iE '^(homeassistant|pytest-homeassistant) '
           test "$(uv pip list | awk '$1=="homeassistant" {print $2}')" = "${VERSION}"
 
-      # Home Assistant installs what its `modbus` integration pins, which
-      # pytest-homeassistant doesn't bring along, so take the versions from
-      # that release's manifest rather than from uv.lock.
+      # pytest-homeassistant doesn't bring the Modbus libraries along, so
+      # install the ones this release pins.
       - name: Install that release's Modbus requirements
         if: steps.package.outputs.found == 'true'
-        run: |
-          manifest=$(uv run python -c 'from importlib.metadata import distribution; print(distribution("homeassistant").locate_file("homeassistant/components/modbus/manifest.json"))')
-          jq -r '.requirements[]' "$manifest" > "$RUNNER_TEMP/modbus-requirements.txt"
-          cat "$RUNNER_TEMP/modbus-requirements.txt"
-          uv pip install --only-binary :all: -r "$RUNNER_TEMP/modbus-requirements.txt"
+        run: uv run python tools/install_core_modbus.py
 
       # The hand-mocked unit tests stub `homeassistant`, so they prove nothing
       # about a newer Home Assistant (and clash with its pytest plugin); only
@@ -134,11 +129,9 @@ jobs:
         if: steps.package.outputs.found == 'true'
         run: HYXI_INTEGRATION_TEST="1" uv run pytest tests/integration -v -p no:warnings
 
-      # Only the floors: they decide what a user's installation gets. The exact
-      # pymodbus pin follows the locked Home Assistant and is checked with it.
       - name: Check our Modbus requirements accept this release's versions
         if: steps.package.outputs.found == 'true'
-        run: HYXI_INTEGRATION_TEST="1" uv run pytest tests/test_core_pins.py -k floor -v -p no:warnings
+        run: HYXI_INTEGRATION_TEST="1" uv run pytest tests/test_core_pins.py -v -p no:warnings
 
       - name: Run mypy
         if: steps.package.outputs.found == 'true'
