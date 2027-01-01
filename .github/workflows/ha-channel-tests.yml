@@ -9,8 +9,7 @@ on:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  # Queue rather than cancel: a cancelled run would skip its failure report,
-  # and runs one at a time can't both open a tracking issue.
+  # Queue rather than cancel: a cancelled run would skip its failure report.
   cancel-in-progress: false
 
 jobs:
@@ -24,7 +23,11 @@ jobs:
         channel: [stable, beta]
     permissions:
       contents: read
-      issues: write # To file/track an issue if a Home Assistant release breaks us
+    # Set only by a channel whose release looks broken. The names differ per
+    # channel, so one matrix job doesn't overwrite the other's.
+    outputs:
+      stable: ${{ steps.broke.outputs.stable }}
+      beta: ${{ steps.broke.outputs.beta }}
     env:
       # Same as tests.yml: don't build our own backend on install.
       UV_NO_INSTALL_PROJECT: "1"
@@ -54,18 +57,6 @@ jobs:
             github-releases.s3.amazonaws.com:443
             release-assets.githubusercontent.com:443
 
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Install uv
-        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-        with:
-          python-version: '3.14'
-          enable-cache: true
-          cache-python: true
-
-      - name: Install locked dependencies
-        run: uv sync --locked --extra test
-
       - name: Look up the channel's Home Assistant version
         id: ha
         env:
@@ -85,8 +76,15 @@ jobs:
         # nothing to test against, so say so instead of failing.
         id: package
         env:
+          CHANNEL: ${{ matrix.channel }}
           VERSION: ${{ steps.ha.outputs.version }}
         run: |
+          # Between betas the channel points at the stable release.
+          if [[ "$CHANNEL" == "beta" && "$VERSION" != *b* ]]; then
+            echo "found=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::No beta newer than the stable release, so the stable job covers it."
+            exit 0
+          fi
           # Only a 404 means "not published"; a timeout or a server error is
           # a failure, so it isn't mistaken for a release that isn't out yet.
           http_status=$(curl -sS -o /dev/null -w '%{http_code}' "https://pypi.org/pypi/pytest-homeassistant/${VERSION}/json") || {
@@ -107,60 +105,162 @@ jobs:
               ;;
           esac
 
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.package.outputs.found == 'true'
+        with:
+          persist-credentials: false
+
+      - name: Install uv
+        if: steps.package.outputs.found == 'true'
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: '3.14'
+          enable-cache: true
+          cache-python: true
+
+      - name: Install locked dependencies
+        if: steps.package.outputs.found == 'true'
+        run: uv sync --locked --extra test
+
+      # Both installs log to one file, which "Record what broke" searches for a
+      # dependency conflict.
       - name: Install that Home Assistant version
         if: steps.package.outputs.found == 'true'
         env:
           VERSION: ${{ steps.ha.outputs.version }}
         run: |
-          uv pip install --prerelease=allow --only-binary :all: "pytest-homeassistant==${VERSION}"
+          set -o pipefail
+          uv pip install --prerelease=allow --only-binary :all: "pytest-homeassistant==${VERSION}" 2>&1 | tee -a "$RUNNER_TEMP/install.log"
           uv pip list | grep -iE '^(homeassistant|pytest-homeassistant) '
           test "$(uv pip list | awk '$1=="homeassistant" {print $2}')" = "${VERSION}"
+
+      # Needs no network, so a failure means the release moved or dropped the
+      # list that the next step installs from.
+      - name: Read that release's Modbus requirements
+        id: manifest
+        if: steps.package.outputs.found == 'true'
+        run: PYTHONPATH=tools uv run python -c 'from install_core_modbus import core_modbus_requirements as read; assert read()'
 
       # pytest-homeassistant doesn't bring the Modbus libraries along, so
       # install the ones this release pins.
       - name: Install that release's Modbus requirements
         if: steps.package.outputs.found == 'true'
-        run: uv run python tools/install_core_modbus.py
+        run: |
+          set -o pipefail
+          uv run python tools/install_core_modbus.py 2>&1 | tee -a "$RUNNER_TEMP/install.log"
 
       # The hand-mocked unit tests stub `homeassistant`, so they prove nothing
       # about a newer Home Assistant (and clash with its pytest plugin); only
       # the real-`hass` integration suite and the type check run here.
       - name: Run Integration Tests
+        id: tests
         if: steps.package.outputs.found == 'true'
         run: HYXI_INTEGRATION_TEST="1" uv run pytest tests/integration -v -p no:warnings
 
       - name: Check our Modbus requirements accept this release's versions
+        id: pins
         if: steps.package.outputs.found == 'true'
         run: HYXI_INTEGRATION_TEST="1" uv run pytest tests/test_core_pins.py -v -p no:warnings
 
       - name: Run mypy
+        id: mypy
         if: steps.package.outputs.found == 'true'
         run: uv run mypy --config-file mypy.ini
 
-      - name: 🚨 File tracking issue on failure
+      - name: Record what broke
+        id: broke
         if: failure()
+        env:
+          CHANNEL: ${{ matrix.channel }}
+          VERSION: ${{ steps.ha.outputs.version }}
+          # A new check step needs listing here, or its failure files no issue.
+          STAGE: >-
+            ${{ steps.tests.outcome == 'failure' && 'the integration tests'
+            || steps.pins.outcome == 'failure' && 'the Modbus requirements check'
+            || steps.manifest.outcome == 'failure' && 'reading the Modbus requirements'
+            || steps.mypy.outcome == 'failure' && 'mypy'
+            || '' }}
+        run: |
+          # uv says "No solution found" for a dependency conflict. Anything
+          # else, such as an unreachable index, files no issue.
+          if [[ -z "$STAGE" ]] && grep -qs "No solution found" "$RUNNER_TEMP/install.log"; then
+            STAGE="dependency resolution"
+          fi
+          if [[ -n "$STAGE" ]]; then
+            echo "${CHANNEL}=Home Assistant ${VERSION} (${CHANNEL}) failed during ${STAGE}." >> "$GITHUB_OUTPUT"
+          fi
+
+  # A separate job, so the one running a beta's packages can't write issues.
+  report:
+    name: report (${{ matrix.channel }})
+    needs: test
+    if: ${{ !cancelled() && (needs.test.outputs.stable != '' || needs.test.outputs.beta != '') }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        channel: [stable, beta]
+    permissions:
+      issues: write # To file/track an issue if a Home Assistant release breaks us
+    concurrency:
+      # One at a time across refs, so two runs can't both open an issue. A
+      # channel with nothing to report stays out of the queue, where it could
+      # displace a pending report.
+      group: ha-${{ matrix.channel }}-failure-issue${{ needs.test.outputs[matrix.channel] == '' && format('-idle-{0}', github.run_id) || '' }}
+      cancel-in-progress: false
+    steps:
+      - name: Harden the runner
+        uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
+        with:
+          egress-policy: block
+          allowed-endpoints: >
+            api.github.com:443
+            github.com:443
+
+      - name: 🚨 File or update the tracking issue
+        if: needs.test.outputs[matrix.channel] != ''
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
           CHANNEL: ${{ matrix.channel }}
+          FAILURE: ${{ needs.test.outputs[matrix.channel] }}
         with:
           script: |
-            const channel = process.env.CHANNEL;
+            const { CHANNEL: channel, FAILURE: failure } = process.env;
+            // The test job runs third-party packages, so publish only text
+            // shaped like its own report.
+            const expected = new RegExp(`^Home Assistant \\d+\\.\\d+\\.\\d+(b\\d+)? \\(${channel}\\) failed during [A-Za-z ]{1,60}\\.$`);
+            if (!expected.test(failure)) {
+              core.setFailed("The test job sent an unexpected failure text.");
+              return;
+            }
             const label = `ha-${channel}-failure`;
+            const runUrl = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
+            // Identifies the version and step, so each is reported once.
+            const marker = `<!-- ${failure} -->`;
+            const report = `${marker}\n${failure}\n\nSee the [failed run](${runUrl}) for details.`;
             const { data: existing } = await github.rest.issues.listForRepo({
-              owner: context.repo.owner,
-              repo: context.repo.repo,
+              ...context.repo,
               state: "open",
               labels: label,
             });
-            if (existing.length > 0) {
-              console.log(`Open tracking issue already exists: #${existing[0].number}`);
+            const issue = existing.find((item) => !item.pull_request);
+            if (!issue) {
+              await github.rest.issues.create({
+                ...context.repo,
+                title: `⚠️ HA ${channel}: the checks are failing against the ${channel} Home Assistant release`,
+                labels: [label],
+                body: `${report}\n\nThis issue will stay open until closed manually — please close it once resolved.`,
+              });
               return;
             }
-            const runUrl = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
-            await github.rest.issues.create({
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              title: `⚠️ HA ${channel}: the test suites are failing against the ${channel} Home Assistant release`,
-              labels: [label],
-              body: `The nightly HA Channel Tests workflow failed against the ${channel} Home Assistant release, which usually means this integration breaks (or is about to) on it.\n\nSee the [failed run](${runUrl}) for details. This issue will stay open until closed manually — please close it once resolved.`,
-            });
+            const params = { ...context.repo, issue_number: issue.number };
+            const comments = await github.paginate(github.rest.issues.listComments, params);
+            // Only the workflow's own text counts: anyone can post the marker.
+            const reported = [issue, ...comments].some(
+              (entry) => entry.user?.login === "github-actions[bot]" && entry.body?.includes(marker),
+            );
+            if (reported) {
+              console.log(`Already reported on #${issue.number}`);
+              return;
+            }
+            await github.rest.issues.createComment({ ...params, body: report });
