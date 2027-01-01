@@ -203,8 +203,10 @@ jobs:
     permissions:
       issues: write # To file/track an issue if a Home Assistant release breaks us
     concurrency:
-      # One at a time across refs, so two runs can't both open an issue.
-      group: ha-${{ matrix.channel }}-failure-issue
+      # One at a time across refs, so two runs can't both open an issue. A
+      # channel with nothing to report stays out of the queue, where it could
+      # displace a pending report.
+      group: ha-${{ matrix.channel }}-failure-issue${{ needs.test.outputs[matrix.channel] == '' && format('-idle-{0}', github.run_id) || '' }}
       cancel-in-progress: false
     steps:
       - name: Harden the runner
@@ -224,6 +226,13 @@ jobs:
         with:
           script: |
             const { CHANNEL: channel, FAILURE: failure } = process.env;
+            // The test job runs third-party packages, so publish only text
+            // shaped like its own report.
+            const expected = new RegExp(`^Home Assistant \\d+\\.\\d+\\.\\d+(b\\d+)? \\(${channel}\\) failed during [A-Za-z ]{1,60}\\.$`);
+            if (!expected.test(failure)) {
+              core.setFailed("The test job sent an unexpected failure text.");
+              return;
+            }
             const label = `ha-${channel}-failure`;
             const runUrl = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
             // Identifies the version and step, so each is reported once.
@@ -246,7 +255,11 @@ jobs:
             }
             const params = { ...context.repo, issue_number: issue.number };
             const comments = await github.paginate(github.rest.issues.listComments, params);
-            if ([issue, ...comments].some((entry) => entry.body?.includes(marker))) {
+            // Only the workflow's own text counts: anyone can post the marker.
+            const reported = [issue, ...comments].some(
+              (entry) => entry.user?.login === "github-actions[bot]" && entry.body?.includes(marker),
+            );
+            if (reported) {
               console.log(`Already reported on #${issue.number}`);
               return;
             }
