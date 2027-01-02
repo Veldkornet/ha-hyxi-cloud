@@ -25,8 +25,8 @@ from .const import (
     DATA_HALO_SLEEP_OWED_AT,
     DEFAULT_MODBUS_INTERVAL,
 )
-from .coordinator import HyxiDataUpdateCoordinator
-from .modbus.client import HyxiModbusClient, ModbusClient
+from .coordinator import HyxiDataUpdateCoordinator, UpdateFailedUnreachable
+from .modbus.client import UNREACHABLE_ERRORS, HyxiModbusClient, ModbusClient
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -117,7 +117,12 @@ class HyxiModbusCoordinator(HyxiDataUpdateCoordinator):
             self.hyxi_metadata["last_error"] = str(err)
             self.hyxi_metadata["api_status"] = "Error"
             self.hyxi_metadata["cache_active"] = False
-            raise UpdateFailed(f"Modbus read failed: {err}") from err
+            failure = (
+                UpdateFailedUnreachable
+                if isinstance(err, UNREACHABLE_ERRORS)
+                else UpdateFailed
+            )
+            raise failure(f"Modbus read failed: {err}") from err
 
         try:
             await self.device_store.async_save(

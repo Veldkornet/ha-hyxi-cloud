@@ -23,6 +23,10 @@ class MockUpdateFailed(Exception):
     """Mock UpdateFailed."""
 
 
+class MockUpdateFailedUnreachable(MockUpdateFailed):
+    """Mock UpdateFailedUnreachable."""
+
+
 class MockConfigEntryAuthFailed(Exception):
     """Mock ConfigEntryAuthFailed."""
 
@@ -88,7 +92,11 @@ if os.environ.get("HYXI_INTEGRATION_TEST") != "1" and not any(
     ensure_mock("homeassistant.helpers.restore_state")
     ensure_mock("homeassistant.helpers.event")
     ensure_mock(
-        "homeassistant.helpers.update_coordinator", {"UpdateFailed": MockUpdateFailed}
+        "homeassistant.helpers.update_coordinator",
+        {
+            "UpdateFailed": MockUpdateFailed,
+            "UpdateFailedUnreachable": MockUpdateFailedUnreachable,
+        },
     )
     ensure_mock("homeassistant.util")
     ensure_mock("homeassistant.util.unit_conversion")

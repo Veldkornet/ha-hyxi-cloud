@@ -51,6 +51,10 @@ class DummyUpdateFailed(Exception):
     pass
 
 
+class DummyUpdateFailedUnreachable(DummyUpdateFailed):
+    pass
+
+
 # Retrieve or create update_coordinator mock, and set the dummy classes
 if "homeassistant.helpers.update_coordinator" not in sys.modules:
     sys.modules["homeassistant.helpers.update_coordinator"] = MagicMock()
@@ -58,6 +62,7 @@ if "homeassistant.helpers.update_coordinator" not in sys.modules:
 mock_coordinator: Any = sys.modules["homeassistant.helpers.update_coordinator"]
 mock_coordinator.DataUpdateCoordinator = DummyDataUpdateCoordinator
 mock_coordinator.UpdateFailed = DummyUpdateFailed
+mock_coordinator.UpdateFailedUnreachable = DummyUpdateFailedUnreachable
 
 
 class DummyConfigEntryAuthFailed(Exception):
