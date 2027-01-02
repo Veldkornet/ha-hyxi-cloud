@@ -33,7 +33,10 @@ DAYS = (
 MODES = {1: "self_use", 3: "grid_backup", 21: "custom"}
 
 
-def _clock(minutes: int) -> str:
+def _clock(minutes: int) -> str | None:
+    """Minutes after midnight as HH:MM, None past the end of the day."""
+    if minutes > 24 * 60:
+        return None
     hours, minutes = divmod(minutes, 60)
     return f"{hours:02d}:{minutes:02d}"
 

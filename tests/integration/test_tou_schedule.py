@@ -16,6 +16,12 @@ from tests.integration.test_modbus import (
     _modbus_entry,
     _words,
 )
+from tests.integration.test_modbus_hybrid import (
+    HOLDING_REGISTERS as HYBRID_HOLDING,
+)
+from tests.integration.test_modbus_hybrid import (
+    INPUT_REGISTERS as HYBRID_INPUT,
+)
 
 SERIAL = "10201234567810"
 # 7 schedules of 82 registers, after the count at 4178.
@@ -37,14 +43,22 @@ def _registers(*schedules: list[int], count: int | None = None) -> dict[int, int
     return registers
 
 
-async def _setup(hass: HomeAssistant, holding: dict[int, int]):
+async def _set_up_entry(hass: HomeAssistant, family: str, registers: dict):
+    """Set up a Modbus entry on a mock unit holding these registers."""
     connection = MockModbusConnection()
     unit = connection.for_unit(1)
-    unit.load_raw({"input": _fill(INPUT_REGISTERS), "holding": holding})
-    entry = _modbus_entry(hass, modbus_family="halo")
+    unit.load_raw(registers)
+    entry = _modbus_entry(hass, modbus_family=family)
     with patch("homeassistant.components.modbus.async_get_unit", return_value=unit):
         assert await hass.config_entries.async_setup(entry.entry_id)
         await hass.async_block_till_done()
+    return unit, entry
+
+
+async def _setup(hass: HomeAssistant, holding: dict[int, int]):
+    unit, entry = await _set_up_entry(
+        hass, "halo", {"input": _fill(INPUT_REGISTERS), "holding": holding}
+    )
     device = dr.async_get(hass).async_get_device_by_identifier(
         (DOMAIN, SERIAL), entry.entry_id
     )
@@ -116,7 +130,35 @@ async def test_a_refused_read_is_an_error(hass: HomeAssistant):
     assert err.value.translation_key == "tou_read_failed"
 
 
-async def test_a_target_without_a_halo_is_refused(hass: HomeAssistant):
+async def test_a_time_past_the_end_of_the_day_is_left_out(hass: HomeAssistant):
+    schedule = [127, 1, *_block(1441, 65535, 1, UNSET)]
+    _, device_id = await _setup(hass, _registers(schedule))
+
+    ((block,),) = [
+        s["blocks"] for s in (await _get(hass, device_id=device_id))["schedules"]
+    ]
+
+    assert (block["start"], block["end"]) == (None, None)
+    assert block["registers"][:2] == [1441, 65535]
+
+
+async def test_a_hybrid_is_refused(hass: HomeAssistant):
+    _, entry = await _set_up_entry(
+        hass,
+        "hybrid",
+        {"input": _fill(HYBRID_INPUT), "holding": _fill(HYBRID_HOLDING)},
+    )
+    (serial,) = entry.runtime_data.data
+    device = dr.async_get(hass).async_get_device_by_identifier(
+        (DOMAIN, serial), entry.entry_id
+    )
+
+    with pytest.raises(ServiceValidationError) as err:
+        await _get(hass, device_id=device.id)
+    assert err.value.translation_key == "tou_needs_one_halo"
+
+
+async def test_an_unknown_target_is_refused(hass: HomeAssistant):
     await _setup(hass, _registers())
 
     with pytest.raises(ServiceValidationError) as err:
