@@ -18,6 +18,7 @@ from .const import (
     device_unique_id,
     is_modbus_entry,
     mask_sn,
+    per_unit_power,
 )
 from .control import (
     NOT_FORWARDED_REASON,
@@ -690,11 +691,17 @@ class HyxiBatteryProtectionController:
                 return await client.set_mode_idle(self._sn)
             if mode == "charge":
                 return await client.set_mode_charge(
-                    self._sn, self._get_power_value("charge")
+                    self._sn,
+                    per_unit_power(
+                        self._coordinator.entry, self._get_power_value("charge")
+                    ),
                 )
             if mode == "discharge":
                 return await client.set_mode_discharge(
-                    self._sn, self._get_power_value("discharge")
+                    self._sn,
+                    per_unit_power(
+                        self._coordinator.entry, self._get_power_value("discharge")
+                    ),
                 )
             if mode == "self_consume":
                 return await client.set_mode_self_consume(self._sn)

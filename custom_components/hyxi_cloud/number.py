@@ -34,6 +34,7 @@ from .const import (
     is_modbus_entry,
     mask_sn,
     normalize_device_type,
+    parallel_units,
     supports_grid_regulation,
 )
 from .coordinator import HyxiConfigEntry
@@ -274,9 +275,9 @@ class EMNumberDef(NamedTuple):
 # EM-only: created only when Energy Manager is enabled in options
 EM_NUMBER_DEFS: list[EMNumberDef] = [
     EMNumberDef("high_load_threshold", "W", 1000, 20000, 500, "mdi:flash-alert"),
-    EMNumberDef("max_charge_power", "W", 500, 15000, 100, "mdi:lightning-bolt"),
+    EMNumberDef("max_charge_power", "W", 500, 24000, 100, "mdi:lightning-bolt"),
     EMNumberDef(
-        "max_discharge_power", "W", 500, 15000, 100, "mdi:lightning-bolt-outline"
+        "max_discharge_power", "W", 500, 24000, 100, "mdi:lightning-bolt-outline"
     ),
     EMNumberDef(
         "min_solar_for_charge", "W", 200, 3000, 100, "mdi:solar-power-variant-outline"
@@ -459,7 +460,11 @@ class HyxiPowerNumber(
         self._attr_translation_key = f"{direction}_power"
         metrics = dev_data.get("metrics") or {}
         metric_key = MAX_POWER_METRICS.get(direction, "")
-        self._attr_native_max_value = _safe_int(metrics.get(metric_key), 10000)
+        # The value set is the total of the units in parallel.
+        self._units = parallel_units(coordinator.entry)
+        self._attr_native_max_value = (
+            _safe_int(metrics.get(metric_key), 10000) * self._units
+        )
         self._attr_native_value = 100
         self._attr_device_info = device_info(sn, dev_data)
 
@@ -476,6 +481,7 @@ class HyxiPowerNumber(
         if maximum := _safe_int(
             metrics.get(MAX_POWER_METRICS.get(self._direction, "")), 0
         ):
+            maximum *= self._units
             self._attr_native_max_value = maximum
             if (value := self._attr_native_value) is not None:
                 self._attr_native_value = min(value, maximum)

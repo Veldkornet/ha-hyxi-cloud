@@ -122,10 +122,12 @@
           "enable_energy_manager": "Energiebeheer Standalone inschakelen (Beta)",
           "enable_realtime_push": "Realtime webhook-push inschakelen",
           "realtime_push_rate": "Push-updatefrequentie (milliseconden, bereik: 5000-3600000)",
-          "realtime_push_url": "Aangepaste Callback-URL (optioneel, dynamische standaardwaarde)"
+          "realtime_push_url": "Aangepaste Callback-URL (optioneel, dynamische standaardwaarde)",
+          "parallel_units": "Parallel geschakelde eenheden"
         },
         "data_description": {
-          "enable_battery_control": "Schakel dit voorzichtig in als uw omvormer al wordt beheerd door uw energieleverancier of is aangemeld voor een Virtual Power Plant (VPP)-programma. Het verzenden van commando's terwijl uw leverancier de controle heeft, kan in strijd zijn met hun dispatch-schema."
+          "enable_battery_control": "Schakel dit voorzichtig in als uw omvormer al wordt beheerd door uw energieleverancier of is aangemeld voor een Virtual Power Plant (VPP)-programma. Het verzenden van commando's terwijl uw leverancier de controle heeft, kan in strijd zijn met hun dispatch-schema.",
+          "parallel_units": "HALO-torens die in de HYXi-app in parallelmodus staan, volgen allemaal een opdracht die naar een van hen wordt gestuurd. Vul in hoeveel het er zijn: het laad- en ontlaadvermogen dat je instelt, is dan het totaal voor alle samen en wordt over ze verdeeld. Dit geldt voor de vermogensinstellingen, set_battery_mode, de batterijbeveiliging en de Energiebeheerder, inclusief zijn maximale vermogens en een overschreven batterijcapaciteit. Laat anders op 1 staan."
         }
       },
       "energy_manager": {

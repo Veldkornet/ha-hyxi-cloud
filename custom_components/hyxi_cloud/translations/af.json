@@ -122,10 +122,12 @@
           "enable_energy_manager": "Aktiveer Energiebestuurder Alleenstaande (Beta)",
           "enable_realtime_push": "Aktiveer Realtydse Webhook-stoot",
           "realtime_push_rate": "Push-opdateringfrekwensie (millisekondes, omvang: 5000-3600000)",
-          "realtime_push_url": "Pasgemaakte Terugroep-URL (opsioneel, dinamiese verstek)"
+          "realtime_push_url": "Pasgemaakte Terugroep-URL (opsioneel, dinamiese verstek)",
+          "parallel_units": "Eenhede in parallel"
         },
         "data_description": {
-          "enable_battery_control": "Skakel met omsigtigheid in as jou omsetter reeds deur jou energieverskaffer bestuur word of by 'n Virtuele Kragstasie (VPP)-program ingeskryf is. Die stuur van opdragte terwyl jou verskaffer beheer het, kan met hul dispatch-skedule bots."
+          "enable_battery_control": "Skakel met omsigtigheid in as jou omsetter reeds deur jou energieverskaffer bestuur word of by 'n Virtuele Kragstasie (VPP)-program ingeskryf is. Die stuur van opdragte terwyl jou verskaffer beheer het, kan met hul dispatch-skedule bots.",
+          "parallel_units": "HALO-torings wat in die HYXi-toepassing op parallelle modus gestel is, volg almal 'n opdrag wat aan een van hulle gestuur word. Voer in hoeveel daar is: die laai- en ontlaaikrag wat jy stel, is dan die totaal vir almal en word tussen hulle verdeel. Dit geld vir die kragkontroles, set_battery_mode, batterybeskerming en die Energiebestuurder, insluitend sy maksimum kragte en 'n oorskryfde batterykapasiteit. Los andersins op 1."
         }
       },
       "energy_manager": {

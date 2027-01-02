@@ -122,10 +122,12 @@
           "enable_energy_manager": "Aktivér Energistyring Standalone (Beta)",
           "enable_realtime_push": "Aktivér Realtids Webhook Push",
           "realtime_push_rate": "Push-opdateringsfrekvens (millisekunder, interval: 5000-3600000)",
-          "realtime_push_url": "Brugerdefineret Callback-URL (valgfri, dynamisk standard)"
+          "realtime_push_url": "Brugerdefineret Callback-URL (valgfri, dynamisk standard)",
+          "parallel_units": "Enheder i parallel"
         },
         "data_description": {
-          "enable_battery_control": "Aktivér med forsigtighed, hvis din inverter allerede administreres af din energileverandør eller er tilmeldt et Virtuelt Kraftværk (VPP)-program. Afsendelse af kommandoer, mens din leverandør har kontrol, kan komme i konflikt med deres dispatch-plan."
+          "enable_battery_control": "Aktivér med forsigtighed, hvis din inverter allerede administreres af din energileverandør eller er tilmeldt et Virtuelt Kraftværk (VPP)-program. Afsendelse af kommandoer, mens din leverandør har kontrol, kan komme i konflikt med deres dispatch-plan.",
+          "parallel_units": "HALO-tårne, der er sat i paralleltilstand i HYXi-appen, følger alle en kommando, der sendes til et af dem. Angiv, hvor mange der er: den opladnings- og afladningseffekt, du indstiller, er så den samlede for dem alle og fordeles mellem dem. Det gælder effektindstillingerne, set_battery_mode, batteribeskyttelsen og Energistyringen, inklusive dens maksimale effekter og en tilsidesat batterikapacitet. Lad ellers stå på 1."
         }
       },
       "energy_manager": {

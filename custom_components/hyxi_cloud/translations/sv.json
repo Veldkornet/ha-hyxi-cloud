@@ -122,10 +122,12 @@
           "enable_energy_manager": "Aktivera Energihantering Fristående (Beta)",
           "enable_realtime_push": "Aktivera Realtids Webhook Push",
           "realtime_push_rate": "Push-uppdateringsfrekvens (millisekunder, intervall: 5000-3600000)",
-          "realtime_push_url": "Anpassad Callback-URL (valfritt, dynamiskt standardvärde)"
+          "realtime_push_url": "Anpassad Callback-URL (valfritt, dynamiskt standardvärde)",
+          "parallel_units": "Enheter i parallell"
         },
         "data_description": {
-          "enable_battery_control": "Aktivera med försiktighet om din växelriktare redan hanteras av din energileverantör eller är ansluten till ett Virtuellt Kraftverk (VPP)-program. Att skicka kommandon medan leverantören har kontroll kan komma i konflikt med deras dispatch-schema."
+          "enable_battery_control": "Aktivera med försiktighet om din växelriktare redan hanteras av din energileverantör eller är ansluten till ett Virtuellt Kraftverk (VPP)-program. Att skicka kommandon medan leverantören har kontroll kan komma i konflikt med deras dispatch-schema.",
+          "parallel_units": "HALO-torn som är satta i parallelläge i HYXi-appen följer alla ett kommando som skickas till ett av dem. Ange hur många de är: den ladd- och urladdningseffekt du ställer in är då den totala för alla och fördelas mellan dem. Det gäller effektreglagen, set_battery_mode, batteriskyddet och Energihanteraren, inklusive dess högsta effekter och en åsidosatt batterikapacitet. Lämna annars 1."
         }
       },
       "energy_manager": {

@@ -66,6 +66,8 @@ from .const import (
     is_modbus_entry,
     mask_sn,
     normalize_device_type,
+    parallel_units,
+    per_unit_power,
 )
 from .control import (
     NOT_FORWARDED_PAUSE,
@@ -454,6 +456,12 @@ class EnergyManagerEngine:
             return default
         return state.state == "on"
 
+    @property
+    def _units(self) -> int:
+        """Units in parallel: powers and capacity here are the total of them
+        all, and readings of the one unit are converted where they enter."""
+        return parallel_units(self._coordinator.entry)
+
     def _get_battery_capacity(self) -> float:
         """Get battery capacity in Wh.
 
@@ -469,8 +477,8 @@ class EnergyManagerEngine:
                 pass
         api_cap = self._get_coordinator_metric("batCap", 0)
         if api_cap > 0:
-            return api_cap * 1000  # kWh -> Wh
-        return 2000.0
+            return api_cap * 1000 * self._units  # kWh -> Wh
+        return 2000.0 * self._units
 
     def _get_param(self, key: str) -> float:
         """Read a parameter value from its EM number/switch entity."""
@@ -798,9 +806,13 @@ class EnergyManagerEngine:
         if mode == "idle":
             return await client.set_mode_idle(self._sn)
         if mode == "charge":
-            return await client.set_mode_charge(self._sn, power_w)
+            return await client.set_mode_charge(
+                self._sn, per_unit_power(self._coordinator.entry, power_w or 0)
+            )
         if mode == "discharge":
-            return await client.set_mode_discharge(self._sn, power_w)
+            return await client.set_mode_discharge(
+                self._sn, per_unit_power(self._coordinator.entry, power_w or 0)
+            )
         if mode == "self_consume":
             return await client.set_mode_self_consume(self._sn)
         return None
@@ -860,7 +872,7 @@ class EnergyManagerEngine:
             self._tried_at = dt_util.utcnow()
 
         if mode in ("charge", "discharge"):
-            power_w = int(max(1, min(power_w or 100, 10000)))
+            power_w = int(max(1, min(power_w or 100, 10000 * self._units)))
 
         if self.dry_run:
             self._record_dry_run_mode(mode, power_w, immediate=immediate)
@@ -973,7 +985,7 @@ class EnergyManagerEngine:
         if immediate:
             self._tried_at = dt_util.utcnow()
 
-        target_w = int(max(1, min(target_w, 10000)))
+        target_w = int(max(1, min(target_w, 10000 * self._units)))
         threshold = self._get_param("power_change_threshold")
 
         # Check if power actually changed enough
@@ -1005,12 +1017,8 @@ class EnergyManagerEngine:
         # HyxiBatteryProtectionController.begin_send() for why completion
         # order isn't a safe stand-in for issue order.
         seq = protection.begin_send() if protection else None
-        client: HyxiApiClient = self._coordinator.client
         try:
-            if direction == "charge":
-                response = await client.set_mode_charge(self._sn, target_w)
-            else:
-                response = await client.set_mode_discharge(self._sn, target_w)
+            response = await self._send_mode_control(direction, target_w) or {}
 
             self._written_at = dt_util.utcnow()
             self._regulating = immediate
@@ -1230,18 +1238,22 @@ class EnergyManagerEngine:
         return 0.0
 
     def _delivered_power(self, settled_at: datetime | None) -> float:
-        """_commanded_power, lowered to the measured battery power when a
-        reading taken after the command settled shows the battery delivering
-        less."""
+        """_commanded_power, lowered when a battery reading taken after the
+        command settled shows this unit delivering less than its share.
+
+        Only this unit's shortfall is taken off: units in parallel are read
+        through this one, and the others may still deliver their share."""
         commanded = self._commanded_power()
         read_at = self._get_coordinator_metric("_battery_read_at")
         if not commanded or not settled_at or read_at < settled_at.timestamp():
             return commanded
+        share = abs(commanded) / self._units
         # Only the size is used: the register's sign isn't documented.
-        measured = abs(self._get_coordinator_metric("batP", abs(commanded)))
-        if measured + max(200.0, abs(commanded) * 0.2) >= abs(commanded):
+        measured = abs(self._get_coordinator_metric("batP", share))
+        if measured + max(200.0, share * 0.2) >= share:
             return commanded
-        return measured if commanded > 0 else -measured
+        delivered = abs(commanded) - (share - measured)
+        return delivered if commanded > 0 else -delivered
 
     def _direction_allowed(
         self, direction: str, soc: float, allow_discharge: bool
@@ -1268,7 +1280,9 @@ class EnergyManagerEngine:
     def _max_power(self, direction: str) -> float:
         """The lower of the EM's power limit and the battery's own."""
         limit = self._get_param(f"max_{direction}_power")
-        own = self._get_coordinator_metric(MAX_POWER_METRICS[direction], 0)
+        own = (
+            self._get_coordinator_metric(MAX_POWER_METRICS[direction], 0) * self._units
+        )
         return min(limit, own) if own > 0 else limit
 
     def _grid_setpoint(self, current: float) -> float:

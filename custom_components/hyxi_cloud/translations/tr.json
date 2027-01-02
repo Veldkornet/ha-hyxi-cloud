@@ -122,10 +122,12 @@
           "enable_energy_manager": "Bağımsız Enerji Yöneticisini Etkinleştir (Beta)",
           "enable_realtime_push": "Gerçek Zamanlı Webhook Push'u Etkinleştir",
           "realtime_push_rate": "Push Güncelleme Sıklığı (milisaniye, aralık: 5000-3600000)",
-          "realtime_push_url": "Özel Callback URL'si (isteğe bağlı, dinamik varsayılan)"
+          "realtime_push_url": "Özel Callback URL'si (isteğe bağlı, dinamik varsayılan)",
+          "parallel_units": "Paralel bağlı birimler"
         },
         "data_description": {
-          "enable_battery_control": "İnverteriniz zaten enerji sağlayıcınız tarafından yönetiliyorsa veya bir Sanal Güç Santrali (VPP) programına kayıtlıysa dikkatli bir şekilde etkinleştirin. Sağlayıcınız kontrol sahibiyken komut göndermek, onların sevkiyat programıyla çakışabilir."
+          "enable_battery_control": "İnverteriniz zaten enerji sağlayıcınız tarafından yönetiliyorsa veya bir Sanal Güç Santrali (VPP) programına kayıtlıysa dikkatli bir şekilde etkinleştirin. Sağlayıcınız kontrol sahibiyken komut göndermek, onların sevkiyat programıyla çakışabilir.",
+          "parallel_units": "HYXi uygulamasında paralel moda alınan HALO kuleleri, birine gönderilen komutu hep birlikte uygular. Kaç tane olduklarını girin: ayarladığınız şarj ve deşarj gücü bu durumda tümünün toplamıdır ve aralarında paylaştırılır. Bu, güç denetimleri, set_battery_mode, batarya koruması ve azami güçleri ile elle girilen batarya kapasitesi dahil Enerji Yöneticisi için geçerlidir. Aksi halde 1 olarak bırakın."
         }
       },
       "energy_manager": {

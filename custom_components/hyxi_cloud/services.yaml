@@ -49,7 +49,7 @@ set_battery_mode:
       selector:
         number:
           min: 0
-          max: 20000
+          max: 24000
           step: 50
           unit_of_measurement: W
           mode: box

@@ -122,10 +122,12 @@
           "enable_energy_manager": "Ativar Gestor de Energia Autónomo (Beta)",
           "enable_realtime_push": "Ativar Push Webhook em Tempo Real",
           "realtime_push_rate": "Frequência de Atualização Push (milissegundos, intervalo: 5000-3600000)",
-          "realtime_push_url": "URL de Callback Personalizado (opcional, padrão dinâmico)"
+          "realtime_push_url": "URL de Callback Personalizado (opcional, padrão dinâmico)",
+          "parallel_units": "Unidades em paralelo"
         },
         "data_description": {
-          "enable_battery_control": "Ative com cautela se o seu inversor já estiver a ser gerido pelo seu fornecedor de energia ou estiver inscrito num programa de Central Elétrica Virtual (VPP). O envio de comandos enquanto o fornecedor tem o controlo pode entrar em conflito com o seu calendário de despacho."
+          "enable_battery_control": "Ative com cautela se o seu inversor já estiver a ser gerido pelo seu fornecedor de energia ou estiver inscrito num programa de Central Elétrica Virtual (VPP). O envio de comandos enquanto o fornecedor tem o controlo pode entrar em conflito com o seu calendário de despacho.",
+          "parallel_units": "As torres HALO definidas em modo paralelo na aplicação HYXi seguem todas um comando enviado a uma delas. Indique quantas são: a potência de carga e descarga que definir passa a ser o total de todas, dividida entre elas. Aplica-se aos controlos de potência, a set_battery_mode, à proteção da bateria e ao Gestor de energia, incluindo as suas potências máximas e uma capacidade de bateria substituída. Caso contrário, deixe em 1."
         }
       },
       "energy_manager": {

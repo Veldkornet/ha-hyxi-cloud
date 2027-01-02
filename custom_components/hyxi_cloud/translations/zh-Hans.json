@@ -122,10 +122,12 @@
           "enable_energy_manager": "启用独立能源管理器 (Beta)",
           "enable_realtime_push": "启用实时 Webhook 推送",
           "realtime_push_rate": "推送更新频率（毫秒，范围：5000-3600000）",
-          "realtime_push_url": "自定义回调 URL（可选，动态默认值）"
+          "realtime_push_url": "自定义回调 URL（可选，动态默认值）",
+          "parallel_units": "并联设备数量"
         },
         "data_description": {
-          "enable_battery_control": "如果您的逆变器已由您的电力供应商管理，或已加入虚拟电厂（VPP）计划，请谨慎启用。在供应商掌控期间发送命令可能与其调度计划冲突。"
+          "enable_battery_control": "如果您的逆变器已由您的电力供应商管理，或已加入虚拟电厂（VPP）计划，请谨慎启用。在供应商掌控期间发送命令可能与其调度计划冲突。",
+          "parallel_units": "在 HYXi 应用中设为并联模式的 HALO 塔会一起执行发给其中一台的指令。请输入台数：您设置的充电和放电功率即为全部设备的总功率，并在它们之间分配。这适用于功率控制项、set_battery_mode、电池保护和能源管理器（包括其最大功率和手动设置的电池容量）。其他情况请保持为 1。"
         }
       },
       "energy_manager": {

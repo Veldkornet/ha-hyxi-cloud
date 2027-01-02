@@ -38,6 +38,7 @@ from .const import (
     CONF_MODBUS_PORT,
     CONF_MODBUS_TYPE,
     CONF_MODBUS_UNIT,
+    CONF_PARALLEL_UNITS,
     CONF_PUSH_RATE,
     CONF_PUSH_URL,
     CONF_REGION,
@@ -1158,6 +1159,7 @@ class HyxiOptionsFlowHandler(config_entries.OptionsFlowWithReload):
                 "enable_battery_control"
             ]
 
+        self._apply_parallel_units_input(user_input)
         self._apply_push_input(user_input)
 
         enable_em = self._options.get(CONF_EM_ENABLED, False)
@@ -1201,6 +1203,15 @@ class HyxiOptionsFlowHandler(config_entries.OptionsFlowWithReload):
 
         self._drop_stale_em_and_push_keys()
         return self.async_create_entry(title="", data=self._options)
+
+    def _apply_parallel_units_input(self, user_input: dict) -> None:
+        """Keep the number of units only when there is more than one."""
+        if CONF_PARALLEL_UNITS not in user_input:
+            return
+        if (units := round(user_input[CONF_PARALLEL_UNITS])) > 1:
+            self._options[CONF_PARALLEL_UNITS] = units
+        else:
+            self._options.pop(CONF_PARALLEL_UNITS, None)
 
     def _apply_push_input(self, user_input: dict) -> None:
         """Copy the submitted push settings into self._options."""
@@ -1297,6 +1308,23 @@ class HyxiOptionsFlowHandler(config_entries.OptionsFlowWithReload):
                     default=options.get(CONF_PUSH_URL, ""),
                 )
             ] = selector.TextSelector()
+
+        # Only HALOs have a parallel mode.
+        is_halo = (
+            self._config_entry.data.get(CONF_MODBUS_FAMILY, DEFAULT_MODBUS_FAMILY)
+            == MODBUS_FAMILY_HALO
+        )
+        if is_modbus and is_halo and device_control_offered:
+            schema_dict[
+                vol.Optional(
+                    CONF_PARALLEL_UNITS,
+                    default=options.get(CONF_PARALLEL_UNITS, 1),
+                )
+            ] = selector.NumberSelector(
+                selector.NumberSelectorConfig(
+                    min=1, max=8, step=1, mode=selector.NumberSelectorMode.BOX
+                )
+            )
 
         if device_control_offered:
             battery_control_on = options.get("enable_battery_control", False)

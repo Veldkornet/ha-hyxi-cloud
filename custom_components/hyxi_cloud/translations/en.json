@@ -122,10 +122,12 @@
           "enable_energy_manager": "Enable Energy Manager Standalone (Beta)",
           "enable_realtime_push": "Enable Real-Time Webhook Push",
           "realtime_push_rate": "Push Update Frequency (seconds)",
-          "realtime_push_url": "Custom Callback URL (optional, dynamic default — base URL, path appended automatically)"
+          "realtime_push_url": "Custom Callback URL (optional, dynamic default — base URL, path appended automatically)",
+          "parallel_units": "Units in Parallel"
         },
         "data_description": {
-          "enable_battery_control": "Enable with caution if your inverter is already managed by your energy provider or enrolled in a Virtual Power Plant (VPP) programme. Sending commands while your provider has control may conflict with their dispatch schedule."
+          "enable_battery_control": "Enable with caution if your inverter is already managed by your energy provider or enrolled in a Virtual Power Plant (VPP) programme. Sending commands while your provider has control may conflict with their dispatch schedule.",
+          "parallel_units": "HALO towers set to parallel mode in the HYXi app all follow a command sent to one of them. Enter how many there are: the charge and discharge power you set is then the total for all of them, divided between them. This covers the power controls, set_battery_mode, battery protection and the Energy Manager, including its maximum powers and an overridden battery capacity. Leave at 1 otherwise."
         }
       },
       "energy_manager": {
