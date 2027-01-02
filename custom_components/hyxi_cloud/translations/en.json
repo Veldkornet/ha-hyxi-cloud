@@ -1025,6 +1025,10 @@
           "description": "Send the command even while the Energy Manager is managing this inverter. The Energy Manager will override it again on its next decision."
         }
       }
+    },
+    "get_tou_schedule": {
+      "name": "Get time-of-use schedules",
+      "description": "Read the time-of-use schedules stored on a HALO connected over local Modbus. Nothing is changed on the device."
     }
   },
   "exceptions": {
@@ -1039,6 +1043,12 @@
     },
     "no_cloud_entry": {
       "message": "No HYXI Cloud entry is loaded to cancel the subscription with."
+    },
+    "tou_needs_one_halo": {
+      "message": "Choose one HALO that is connected over local Modbus."
+    },
+    "tou_read_failed": {
+      "message": "The schedules could not be read: {error}"
     }
   },
   "issues": {

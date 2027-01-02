@@ -1025,6 +1025,10 @@
           "description": "Enerji Yöneticisi bu inverteri yönetirken bile komutu gönderir. Enerji Yöneticisi bir sonraki kararında bunu yeniden geçersiz kılar."
         }
       }
+    },
+    "get_tou_schedule": {
+      "name": "Zaman dilimi programlarını al",
+      "description": "Yerel Modbus ile bağlı bir HALO'da kayıtlı zaman dilimi (TOU) programlarını okur. Cihazda hiçbir şey değiştirilmez."
     }
   },
   "exceptions": {
@@ -1039,6 +1043,12 @@
     },
     "no_cloud_entry": {
       "message": "No HYXI Cloud entry is loaded to cancel the subscription with."
+    },
+    "tou_needs_one_halo": {
+      "message": "Yerel Modbus ile bağlı tek bir HALO seçin."
+    },
+    "tou_read_failed": {
+      "message": "Programlar okunamadı: {error}"
     }
   },
   "issues": {

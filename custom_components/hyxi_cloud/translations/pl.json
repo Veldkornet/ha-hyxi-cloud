@@ -1025,6 +1025,10 @@
           "description": "Wysyła polecenie nawet wtedy, gdy Menedżer Energii zarządza tym falownikiem. Menedżer Energii nadpisze je ponownie przy następnej decyzji."
         }
       }
+    },
+    "get_tou_schedule": {
+      "name": "Pobierz harmonogramy",
+      "description": "Odczytuje harmonogramy czasowe (TOU) zapisane w urządzeniu HALO połączonym przez lokalny Modbus. Nic nie jest zmieniane w urządzeniu."
     }
   },
   "exceptions": {
@@ -1039,6 +1043,12 @@
     },
     "no_cloud_entry": {
       "message": "No HYXI Cloud entry is loaded to cancel the subscription with."
+    },
+    "tou_needs_one_halo": {
+      "message": "Wybierz jedno urządzenie HALO połączone przez lokalny Modbus."
+    },
+    "tou_read_failed": {
+      "message": "Nie udało się odczytać harmonogramów: {error}"
     }
   },
   "issues": {

@@ -61,3 +61,12 @@ set_battery_mode:
       default: false
       selector:
         boolean:
+
+get_tou_schedule:
+  name: Get time-of-use schedules
+  description: >-
+    Read the time-of-use schedules stored on a HALO connected over local Modbus.
+    Nothing is changed on the device.
+  target:
+    entity:
+      integration: hyxi_cloud

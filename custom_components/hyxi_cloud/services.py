@@ -5,7 +5,7 @@ import logging
 import probatio as vol
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import ATTR_DEVICE_ID, ATTR_ENTITY_ID
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, SupportsResponse
 from homeassistant.exceptions import (
     HomeAssistantError,
     ServiceValidationError,
@@ -79,6 +79,7 @@ def setup_services(hass: HomeAssistant) -> None:
     )
 
     _register_set_battery_mode_service(hass)
+    _register_get_tou_schedule_service(hass)
 
 
 def _cancel_subscription_coordinator(
@@ -119,6 +120,12 @@ def _cancel_subscription_coordinator(
 
 _BATTERY_MODES = ("idle", "charge", "discharge", "self_consume")
 
+# The devices and entities an action is pointed at.
+_TARGET_FIELDS = {
+    vol.Optional(ATTR_DEVICE_ID, default=list): vol.All(cv.ensure_list, [cv.string]),
+    vol.Optional(ATTR_ENTITY_ID, default=list): vol.All(cv.ensure_list, [cv.string]),
+}
+
 
 def _register_set_battery_mode_service(hass: HomeAssistant) -> None:
     """Register hyxi_cloud.set_battery_mode."""
@@ -128,12 +135,7 @@ def _register_set_battery_mode_service(hass: HomeAssistant) -> None:
         _async_handle_set_battery_mode,
         schema=vol.Schema(
             {
-                vol.Optional(ATTR_DEVICE_ID, default=list): vol.All(
-                    cv.ensure_list, [cv.string]
-                ),
-                vol.Optional(ATTR_ENTITY_ID, default=list): vol.All(
-                    cv.ensure_list, [cv.string]
-                ),
+                **_TARGET_FIELDS,
                 vol.Required("mode"): vol.In(_BATTERY_MODES),
                 vol.Optional("power"): vol.All(
                     vol.Coerce(int), vol.Range(min=0, max=20000)
@@ -153,7 +155,7 @@ async def _async_handle_set_battery_mode(call) -> None:
     power = call.data.get("power")
     force = call.data["force"]
 
-    targets = _resolve_battery_mode_targets(
+    targets = _resolve_inverter_targets(
         hass,
         set(call.data[ATTR_DEVICE_ID]),
         set(call.data[ATTR_ENTITY_ID]),
@@ -193,10 +195,50 @@ async def _async_handle_set_battery_mode(call) -> None:
         await async_send_battery_mode(hass, coordinator, sn, mode, power=power)
 
 
-def _resolve_battery_mode_targets(
+def _register_get_tou_schedule_service(hass: HomeAssistant) -> None:
+    """Register hyxi_cloud.get_tou_schedule."""
+    hass.services.async_register(
+        DOMAIN,
+        "get_tou_schedule",
+        _async_handle_get_tou_schedule,
+        schema=vol.Schema(_TARGET_FIELDS),
+        supports_response=SupportsResponse.ONLY,
+    )
+
+
+async def _async_handle_get_tou_schedule(call) -> dict:
+    """Read the time-of-use schedules stored on one HALO."""
+    # Imported here so that a cloud-only setup never loads the Modbus stack.
+    from modbus_connection import ModbusError
+
+    from .modbus.client import HyxiModbusClient
+
+    targets = _resolve_inverter_targets(
+        call.hass,
+        set(call.data[ATTR_DEVICE_ID]),
+        set(call.data[ATTR_ENTITY_ID]),
+    )
+    if len(targets) != 1 or not isinstance(
+        client := targets[0][1].client, HyxiModbusClient
+    ):
+        raise ServiceValidationError(
+            translation_domain=DOMAIN, translation_key="tou_needs_one_halo"
+        )
+    try:
+        schedules = await client.read_tou_schedules()
+    except (ModbusError, OSError, ValueError) as err:
+        raise HomeAssistantError(
+            translation_domain=DOMAIN,
+            translation_key="tou_read_failed",
+            translation_placeholders={"error": str(err)},
+        ) from err
+    return {"schedules": schedules}
+
+
+def _resolve_inverter_targets(
     hass: HomeAssistant, device_ids: set[str], entity_ids: set[str]
 ) -> list[tuple[ConfigEntry, HyxiDataUpdateCoordinator, str]]:
-    """Resolve a set_battery_mode target to (entry, coordinator, serial) rows.
+    """Resolve an action's target to (entry, coordinator, serial) rows.
 
     Accepts device ids and entity ids (each entity contributes its device);
     a device maps to a HYXI inverter through its ``(DOMAIN, serial)``
@@ -217,12 +259,12 @@ def _resolve_battery_mode_targets(
         composite = device is None
         if composite:
             device = dev_reg.async_get(device_id)
-        if row := _battery_mode_row(device, coordinators, composite):
+        if row := _inverter_row(device, coordinators, composite):
             rows.append(row)
     return rows
 
 
-def _battery_mode_row(
+def _inverter_row(
     device, coordinators: dict, composite: bool = False
 ) -> tuple[ConfigEntry, HyxiDataUpdateCoordinator, str] | None:
     """Map one device to (entry, coordinator, serial), or None if it is not

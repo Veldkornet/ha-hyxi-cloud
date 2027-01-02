@@ -1025,6 +1025,10 @@
           "description": "Sendet den Befehl auch, während der Energie-Manager diesen Wechselrichter steuert. Der Energie-Manager überschreibt ihn bei seiner nächsten Entscheidung erneut."
         }
       }
+    },
+    "get_tou_schedule": {
+      "name": "Zeitpläne abrufen",
+      "description": "Liest die Time-of-Use-Zeitpläne aus, die auf einem über lokales Modbus verbundenen HALO gespeichert sind. Am Gerät wird nichts geändert."
     }
   },
   "exceptions": {
@@ -1039,6 +1043,12 @@
     },
     "no_cloud_entry": {
       "message": "No HYXI Cloud entry is loaded to cancel the subscription with."
+    },
+    "tou_needs_one_halo": {
+      "message": "Wähle genau einen HALO aus, der über lokales Modbus verbunden ist."
+    },
+    "tou_read_failed": {
+      "message": "Die Zeitpläne konnten nicht gelesen werden: {error}"
     }
   },
   "issues": {

@@ -1025,6 +1025,10 @@
           "description": "Stuur die opdrag selfs terwyl die Energiebestuurder hierdie omsetter beheer. Die Energiebestuurder sal dit weer oorheers by sy volgende besluit."
         }
       }
+    },
+    "get_tou_schedule": {
+      "name": "Kry tydskedules",
+      "description": "Lees die tydskedules (TOU) wat op 'n HALO gestoor is wat oor plaaslike Modbus gekoppel is. Niks word op die toestel verander nie."
     }
   },
   "exceptions": {
@@ -1039,6 +1043,12 @@
     },
     "no_cloud_entry": {
       "message": "No HYXI Cloud entry is loaded to cancel the subscription with."
+    },
+    "tou_needs_one_halo": {
+      "message": "Kies een HALO wat oor plaaslike Modbus gekoppel is."
+    },
+    "tou_read_failed": {
+      "message": "Die skedules kon nie gelees word nie: {error}"
     }
   },
   "issues": {

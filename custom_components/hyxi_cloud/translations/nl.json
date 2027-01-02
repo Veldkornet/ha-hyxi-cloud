@@ -1025,6 +1025,10 @@
           "description": "Stuurt de opdracht ook terwijl Energiebeheer deze omvormer aanstuurt. Energiebeheer overschrijft deze weer bij zijn volgende beslissing."
         }
       }
+    },
+    "get_tou_schedule": {
+      "name": "Tijdschema's ophalen",
+      "description": "Lees de tijdschema's (TOU) die zijn opgeslagen op een HALO die via lokale Modbus is verbonden. Er verandert niets aan het apparaat."
     }
   },
   "exceptions": {
@@ -1039,6 +1043,12 @@
     },
     "no_cloud_entry": {
       "message": "Er is geen HYXI Cloud-item geladen om het abonnement mee te annuleren."
+    },
+    "tou_needs_one_halo": {
+      "message": "Kies één HALO die via lokale Modbus is verbonden."
+    },
+    "tou_read_failed": {
+      "message": "De schema's konden niet worden gelezen: {error}"
     }
   },
   "issues": {

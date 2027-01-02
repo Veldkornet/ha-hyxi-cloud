@@ -1025,6 +1025,10 @@
           "description": "Envoie la commande même pendant que le Gestionnaire d'énergie pilote cet onduleur. Le Gestionnaire d'énergie la remplacera de nouveau lors de sa prochaine décision."
         }
       }
+    },
+    "get_tou_schedule": {
+      "name": "Lire les plages horaires",
+      "description": "Lit les programmes horaires (TOU) enregistrés sur un HALO connecté en Modbus local. Rien n'est modifié sur l'appareil."
     }
   },
   "exceptions": {
@@ -1039,6 +1043,12 @@
     },
     "no_cloud_entry": {
       "message": "No HYXI Cloud entry is loaded to cancel the subscription with."
+    },
+    "tou_needs_one_halo": {
+      "message": "Choisissez un seul HALO connecté en Modbus local."
+    },
+    "tou_read_failed": {
+      "message": "Impossible de lire les programmes : {error}"
     }
   },
   "issues": {

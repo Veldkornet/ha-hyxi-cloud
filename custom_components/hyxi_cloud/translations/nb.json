@@ -1025,6 +1025,10 @@
           "description": "Sender kommandoen selv mens Energistyring styrer denne inverteren. Energistyring overstyrer den igjen ved sin neste beslutning."
         }
       }
+    },
+    "get_tou_schedule": {
+      "name": "Hent tidsplaner",
+      "description": "Les tidsplanene (TOU) som er lagret på en HALO koblet til via lokal Modbus. Ingenting endres på enheten."
     }
   },
   "exceptions": {
@@ -1039,6 +1043,12 @@
     },
     "no_cloud_entry": {
       "message": "No HYXI Cloud entry is loaded to cancel the subscription with."
+    },
+    "tou_needs_one_halo": {
+      "message": "Velg én HALO som er koblet til via lokal Modbus."
+    },
+    "tou_read_failed": {
+      "message": "Tidsplanene kunne ikke leses: {error}"
     }
   },
   "issues": {
