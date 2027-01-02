@@ -17,7 +17,7 @@ from modbus_connection import IllegalDataAddressError, ModbusTimeoutError
 
 from custom_components.hyxi_cloud.const import BASE_URL_DEFAULT
 from custom_components.hyxi_cloud.coordinator import _cloud_failure
-from tests.integration.entries import set_up_cloud_entry
+from tests.integration.entries import HYBRID_INVERTER, set_up_cloud_entry
 from tests.integration.test_modbus import (
     _modbus_entry,
     _seeded_connection,
@@ -155,3 +155,29 @@ async def test_token_request_failure_kind(
 
     failure = _cloud_failure("down", raised.value)
     assert failure.__class__ is expected
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [{}, {"SN_HYB": {**HYBRID_INVERTER, "metrics": {}}}],
+    ids=["no-devices", "no-readings"],
+)
+@patch("custom_components.hyxi_cloud.coordinator.POLL_RETRY_DELAY", 0)
+async def test_recovery_waits_for_readings(hass: HomeAssistant, client, caplog, answer):
+    """A poll that answers without readings is not reported as live data."""
+    entry = await set_up_cloud_entry(hass, client)
+    coordinator = entry.runtime_data
+    devices = client.poll_devices.return_value
+    client.poll_devices.side_effect = TimeoutError("cloud down")
+    await coordinator.async_refresh()
+    caplog.clear()
+    caplog.set_level(logging.INFO)
+
+    client.poll_devices.side_effect = None
+    client.poll_devices.return_value = answer
+    await coordinator.async_refresh()
+    assert not [t for t in _logged(caplog, logging.INFO) if "live data" in t]
+
+    client.poll_devices.return_value = devices
+    await coordinator.async_refresh()
+    assert len([t for t in _logged(caplog, logging.INFO) if "live data" in t]) == 1

@@ -292,9 +292,6 @@ class HyxiDataUpdateCoordinator(DataUpdateCoordinator):
             if self.discovery is not None and self.discovery.data is None:
                 raise UpdateFailed("HYXI devices have not been discovered yet")
             devices, attempts = await self._fetch_all_device_data()
-            if self._outage:
-                _LOGGER.info("HYXI Cloud is answering again; live data is back")
-                self._outage = None
 
             if not devices:
                 _LOGGER.warning(
@@ -333,6 +330,9 @@ class HyxiDataUpdateCoordinator(DataUpdateCoordinator):
                     "HYXI Cloud returned success but telemetry metrics are empty. "
                     "Sensors may show stale values until next successful poll."
                 )
+            elif self._outage:
+                _LOGGER.info("HYXI Cloud is answering again; live data is back")
+                self._outage = None
 
             self.hyxi_metadata["last_attempts"] = attempts
             self.hyxi_metadata["last_success"] = dt_util.utcnow()
