@@ -7,8 +7,10 @@ import pytest
 from homeassistant.core import HomeAssistant
 
 from custom_components.hyxi_cloud.const import (
+    CONF_MODBUS_FAMILY,
     CONF_PARALLEL_UNITS,
     DOMAIN,
+    parallel_units,
     per_unit_power,
 )
 from tests.integration.entries import lookup_entity_id
@@ -156,9 +158,20 @@ async def test_a_hybrid_inverter_has_no_units_option(hass: HomeAssistant):
     assert CONF_PARALLEL_UNITS not in form["data_schema"].schema
 
 
+def test_a_count_left_over_from_a_halo_does_not_divide_for_a_hybrid():
+    """Reconfiguring keeps the options, and only HALOs run in parallel."""
+    entry = SimpleNamespace(
+        data={CONF_MODBUS_FAMILY: "hybrid"}, options={CONF_PARALLEL_UNITS: 2}
+    )
+    assert parallel_units(entry) == 1
+    assert per_unit_power(entry, 3000) == 3000
+
+
 def test_a_small_power_is_not_rounded_away():
     """Each unit is asked for at least 1 W of a power that isn't zero."""
-    entry = SimpleNamespace(options={CONF_PARALLEL_UNITS: 8})
+    entry = SimpleNamespace(
+        data={CONF_MODBUS_FAMILY: "halo"}, options={CONF_PARALLEL_UNITS: 8}
+    )
     assert per_unit_power(entry, 1) == 1
     assert per_unit_power(entry, 0) == 0
     assert per_unit_power(entry, 8000) == 1000

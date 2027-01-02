@@ -19,6 +19,7 @@ from custom_components.hyxi_cloud.const import (
     CONF_EM_ENABLED,
     CONF_EM_INVERTER_SN,
     CONF_EM_P1_ENTITY,
+    CONF_MODBUS_FAMILY,
     CONF_PARALLEL_UNITS,
     CONF_TRANSPORT,
     DOMAIN,
@@ -64,7 +65,7 @@ class Rig:
         self.writes: list[tuple[str, int]] = []
         entry = MockConfigEntry(
             domain=DOMAIN,
-            data={CONF_TRANSPORT: TRANSPORT_MODBUS},
+            data={CONF_TRANSPORT: TRANSPORT_MODBUS, CONF_MODBUS_FAMILY: "halo"},
             options={
                 CONF_EM_ENABLED: True,
                 CONF_EM_INVERTER_SN: "SN123",

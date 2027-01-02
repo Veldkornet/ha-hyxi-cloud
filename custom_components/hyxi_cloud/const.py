@@ -275,7 +275,13 @@ def parallel_units(entry: Any) -> int:
 
     Powers the user or the Energy Manager sets, and the Energy Manager's
     capacity, are the total of them all.
+
+    Only HALOs run in parallel: a count kept from before the entry was
+    reconfigured to another inverter doesn't apply.
     """
+    family = (getattr(entry, "data", None) or {}).get(CONF_MODBUS_FAMILY)
+    if family != MODBUS_FAMILY_HALO:
+        return 1
     return int((getattr(entry, "options", None) or {}).get(CONF_PARALLEL_UNITS, 1))
 
 
