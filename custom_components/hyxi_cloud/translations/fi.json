@@ -122,10 +122,12 @@
           "enable_energy_manager": "Ota käyttöön itsenäinen Energianhallinta (Beta)",
           "enable_realtime_push": "Ota käyttöön reaaliaikainen Webhook-työntö",
           "realtime_push_rate": "Push-päivitystaajuus (millisekuntia, alue: 5000-3600000)",
-          "realtime_push_url": "Mukautettu Callback-URL (valinnainen, dynaaminen oletus)"
+          "realtime_push_url": "Mukautettu Callback-URL (valinnainen, dynaaminen oletus)",
+          "parallel_units": "Rinnan kytketyt yksiköt"
         },
         "data_description": {
-          "enable_battery_control": "Ota käyttöön varoen, jos energiantoimittajasi jo hallitsee invertteriäsi tai se on liitetty virtuaalivoimalaohjelmaan (VPP). Komentojen lähettäminen, kun toimittajallasi on hallinta, voi olla ristiriidassa heidän ohjausaikataulunsa kanssa."
+          "enable_battery_control": "Ota käyttöön varoen, jos energiantoimittajasi jo hallitsee invertteriäsi tai se on liitetty virtuaalivoimalaohjelmaan (VPP). Komentojen lähettäminen, kun toimittajallasi on hallinta, voi olla ristiriidassa heidän ohjausaikataulunsa kanssa.",
+          "parallel_units": "HYXi-sovelluksessa rinnakkaistilaan asetetut HALO-tornit noudattavat kaikki yhdelle niistä lähetettyä komentoa. Anna niiden määrä: asettamasi lataus- ja purkuteho on silloin kaikkien yhteinen teho, joka jaetaan niiden kesken. Tämä koskee tehon säätimiä, set_battery_mode-toimintoa, akun suojausta ja Energianhallintaa, myös sen enimmäistehoja ja ohitettua akun kapasiteettia. Muussa tapauksessa jätä arvoksi 1."
         }
       },
       "energy_manager": {

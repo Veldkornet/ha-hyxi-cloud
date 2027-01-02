@@ -138,7 +138,7 @@ def _register_set_battery_mode_service(hass: HomeAssistant) -> None:
                 **_TARGET_FIELDS,
                 vol.Required("mode"): vol.In(_BATTERY_MODES),
                 vol.Optional("power"): vol.All(
-                    vol.Coerce(int), vol.Range(min=0, max=20000)
+                    vol.Coerce(int), vol.Range(min=0, max=24000)
                 ),
                 vol.Optional("force", default=False): cv.boolean,
             }

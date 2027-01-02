@@ -122,10 +122,12 @@
           "enable_energy_manager": "Włącz samodzielny Menedżer Energii (Beta)",
           "enable_realtime_push": "Włącz push w czasie rzeczywistym (webhook)",
           "realtime_push_rate": "Częstotliwość aktualizacji Push (milisekundy, zakres: 5000-3600000)",
-          "realtime_push_url": "Niestandardowy URL Callback (opcjonalnie, dynamiczna wartość domyślna)"
+          "realtime_push_url": "Niestandardowy URL Callback (opcjonalnie, dynamiczna wartość domyślna)",
+          "parallel_units": "Jednostki połączone równolegle"
         },
         "data_description": {
-          "enable_battery_control": "Włączaj ostrożnie, jeśli twój falownik jest już zarządzany przez dostawcę energii lub jest zapisany do programu Wirtualnej Elektrowni (VPP). Wysyłanie poleceń, gdy kontrolę ma twój dostawca, może kolidować z jego harmonogramem dyspozytorskim."
+          "enable_battery_control": "Włączaj ostrożnie, jeśli twój falownik jest już zarządzany przez dostawcę energii lub jest zapisany do programu Wirtualnej Elektrowni (VPP). Wysyłanie poleceń, gdy kontrolę ma twój dostawca, może kolidować z jego harmonogramem dyspozytorskim.",
+          "parallel_units": "Wieże HALO ustawione w aplikacji HYXi w tryb równoległy wykonują razem polecenie wysłane do jednej z nich. Podaj ich liczbę: ustawiana moc ładowania i rozładowania jest wtedy łączna dla wszystkich i dzielona między nie. Dotyczy to ustawień mocy, set_battery_mode, ochrony baterii i Menedżera energii, w tym jego mocy maksymalnych oraz nadpisanej pojemności baterii. W przeciwnym razie pozostaw 1."
         }
       },
       "energy_manager": {

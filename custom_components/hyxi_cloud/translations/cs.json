@@ -122,10 +122,12 @@
           "enable_energy_manager": "Povolit samostatný Energetický manažer (Beta)",
           "enable_realtime_push": "Povolit push v reálném čase (webhook)",
           "realtime_push_rate": "Frekvence Push aktualizací (milisekundy, rozsah: 5000-3600000)",
-          "realtime_push_url": "Vlastní Callback URL (volitelné, dynamická výchozí hodnota)"
+          "realtime_push_url": "Vlastní Callback URL (volitelné, dynamická výchozí hodnota)",
+          "parallel_units": "Jednotky zapojené paralelně"
         },
         "data_description": {
-          "enable_battery_control": "Povolte opatrně, pokud váš měnič již spravuje váš dodavatel energie nebo je zapojen do programu Virtuální elektrárny (VPP). Odesílání příkazů, zatímco má váš dodavatel kontrolu, může být v rozporu s jeho plánem dispečinku."
+          "enable_battery_control": "Povolte opatrně, pokud váš měnič již spravuje váš dodavatel energie nebo je zapojen do programu Virtuální elektrárny (VPP). Odesílání příkazů, zatímco má váš dodavatel kontrolu, může být v rozporu s jeho plánem dispečinku.",
+          "parallel_units": "Věže HALO nastavené v aplikaci HYXi do paralelního režimu se všechny řídí příkazem poslaným jedné z nich. Zadejte jejich počet: nastavený nabíjecí a vybíjecí výkon je pak celkový pro všechny a dělí se mezi ně. Platí to pro ovládací prvky výkonu, set_battery_mode, ochranu baterie i Správce energie, včetně jeho maximálních výkonů a ručně zadané kapacity baterie. Jinak ponechte 1."
         }
       },
       "energy_manager": {

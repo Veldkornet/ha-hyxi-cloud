@@ -267,6 +267,32 @@ def is_modbus_entry(entry: Any) -> bool:
     return entry_transport(entry) == TRANSPORT_MODBUS
 
 
+CONF_PARALLEL_UNITS = "parallel_units"
+
+
+def parallel_units(entry: Any) -> int:
+    """How many units in parallel follow a command sent to the entry's unit.
+
+    Powers the user or the Energy Manager sets, and the Energy Manager's
+    capacity, are the total of them all.
+
+    Only HALOs run in parallel: a count kept from before the entry was
+    reconfigured to another inverter doesn't apply.
+    """
+    family = (getattr(entry, "data", None) or {}).get(CONF_MODBUS_FAMILY)
+    if family != MODBUS_FAMILY_HALO:
+        return 1
+    return int((getattr(entry, "options", None) or {}).get(CONF_PARALLEL_UNITS, 1))
+
+
+def per_unit_power(entry: Any, watts: int) -> int:
+    """The entry's unit's share of a total power, as it is commanded."""
+    units = parallel_units(entry)
+    if units == 1 or not watts:
+        return watts
+    return max(1, round(watts / units))
+
+
 def default_entry_options(*, modbus: bool) -> dict[str, Any]:
     """The options a new entry starts with: what the options form saves for a
     user who changes nothing, so a first save with no edits doesn't count as

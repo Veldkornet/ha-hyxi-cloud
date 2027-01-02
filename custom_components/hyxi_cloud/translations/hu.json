@@ -122,10 +122,12 @@
           "enable_energy_manager": "Önálló Energiakezelő engedélyezése (Béta)",
           "enable_realtime_push": "Valós idejű Webhook Push engedélyezése",
           "realtime_push_rate": "Push frissítési gyakoriság (milliszekundum, tartomány: 5000-3600000)",
-          "realtime_push_url": "Egyéni Callback URL (opcionális, dinamikus alapértelmezett)"
+          "realtime_push_url": "Egyéni Callback URL (opcionális, dinamikus alapértelmezett)",
+          "parallel_units": "Párhuzamosan kapcsolt egységek"
         },
         "data_description": {
-          "enable_battery_control": "Óvatosan engedélyezze, ha az invertert már az energiaszolgáltatója kezeli, vagy részt vesz egy Virtuális Erőmű (VPP) programban. A parancsok küldése, amíg a szolgáltatója rendelkezik az irányítással, ütközhet az ő diszpécseri ütemezésével."
+          "enable_battery_control": "Óvatosan engedélyezze, ha az invertert már az energiaszolgáltatója kezeli, vagy részt vesz egy Virtuális Erőmű (VPP) programban. A parancsok küldése, amíg a szolgáltatója rendelkezik az irányítással, ütközhet az ő diszpécseri ütemezésével.",
+          "parallel_units": "A HYXi alkalmazásban párhuzamos módba állított HALO tornyok mind követik az egyiküknek küldött parancsot. Adja meg a számukat: a beállított töltési és kisütési teljesítmény ekkor az összes együttes értéke, amely megoszlik köztük. Ez vonatkozik a teljesítménybeállításokra, a set_battery_mode műveletre, az akkumulátorvédelemre és az Energiakezelőre, beleértve annak maximális teljesítményeit és a felülírt akkumulátorkapacitást is. Egyébként hagyja 1-en."
         }
       },
       "energy_manager": {

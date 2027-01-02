@@ -20,7 +20,13 @@ from homeassistant.helpers import entity_registry as er
 from hyxi_cloud_api import HyxiApiClient
 
 from . import control_verify
-from .const import DOMAIN, device_unique_id, is_modbus_entry, mask_sn
+from .const import (
+    DOMAIN,
+    device_unique_id,
+    is_modbus_entry,
+    mask_sn,
+    per_unit_power,
+)
 
 # Why HYXI does not forward a battery mode command (ControlNotForwardedError).
 NOT_FORWARDED_REASON = (
@@ -346,7 +352,9 @@ async def async_send_battery_mode(
                 else _get_power_value(hass, coordinator, sn, "charge")
             )
             _LOGGER.debug("Setting %s to CHARGE at %dW", mask_sn(sn), watts)
-            response = await client.set_mode_charge(sn, watts)
+            response = await client.set_mode_charge(
+                sn, per_unit_power(coordinator.entry, watts)
+            )
         elif mode == "discharge":
             _block_manual_discharge_if_needed(coordinator, sn)
             watts = (
@@ -355,7 +363,9 @@ async def async_send_battery_mode(
                 else _get_power_value(hass, coordinator, sn, "discharge")
             )
             _LOGGER.debug("Setting %s to DISCHARGE at %dW", mask_sn(sn), watts)
-            response = await client.set_mode_discharge(sn, watts)
+            response = await client.set_mode_discharge(
+                sn, per_unit_power(coordinator.entry, watts)
+            )
         elif mode == "self_consume":
             response = await client.set_mode_self_consume(sn)
         trace_id = control_verify.extract_trace_id(response, sn, "Control")

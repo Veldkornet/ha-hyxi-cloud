@@ -66,6 +66,8 @@ from .const import (
     is_modbus_entry,
     mask_sn,
     normalize_device_type,
+    parallel_units,
+    per_unit_power,
 )
 from .control import (
     NOT_FORWARDED_PAUSE,
@@ -89,6 +91,9 @@ SLEEP_AFTER_IDLE_SECONDS = 600
 # this many poll intervals old, and at least STALE_MIN_AGE.
 STALE_POLLS = 4
 STALE_MIN_AGE = timedelta(minutes=2)
+
+# How long a raise that didn't move the meter stops the next one.
+RAISE_RETRY = timedelta(minutes=5)
 
 # Longest one decision may take, leaving the rest of its run's time limit for
 # the self_consume fallback; a control write still pending by then is
@@ -231,6 +236,9 @@ class EnergyManagerEngine:
         self._written_at: datetime | None = None
         self._tried_at: datetime | None = None
         self._regulating: bool = False
+        # Regulation's last raise of its command: the grid power before it,
+        # the watts added, and when.
+        self._last_raise: tuple[float, float, datetime] | None = None
         self._unsub_shutdown: CALLBACK_TYPE | None = None
 
         # PV curtailment state (peak shaving stop/hold cycling)
@@ -454,6 +462,12 @@ class EnergyManagerEngine:
             return default
         return state.state == "on"
 
+    @property
+    def _units(self) -> int:
+        """Units in parallel: powers and capacity here are the total of them
+        all, and readings of the one unit are converted where they enter."""
+        return parallel_units(self._coordinator.entry)
+
     def _get_battery_capacity(self) -> float:
         """Get battery capacity in Wh.
 
@@ -469,8 +483,8 @@ class EnergyManagerEngine:
                 pass
         api_cap = self._get_coordinator_metric("batCap", 0)
         if api_cap > 0:
-            return api_cap * 1000  # kWh -> Wh
-        return 2000.0
+            return api_cap * 1000 * self._units  # kWh -> Wh
+        return 2000.0 * self._units
 
     def _get_param(self, key: str) -> float:
         """Read a parameter value from its EM number/switch entity."""
@@ -798,9 +812,13 @@ class EnergyManagerEngine:
         if mode == "idle":
             return await client.set_mode_idle(self._sn)
         if mode == "charge":
-            return await client.set_mode_charge(self._sn, power_w)
+            return await client.set_mode_charge(
+                self._sn, per_unit_power(self._coordinator.entry, power_w or 0)
+            )
         if mode == "discharge":
-            return await client.set_mode_discharge(self._sn, power_w)
+            return await client.set_mode_discharge(
+                self._sn, per_unit_power(self._coordinator.entry, power_w or 0)
+            )
         if mode == "self_consume":
             return await client.set_mode_self_consume(self._sn)
         return None
@@ -860,7 +878,7 @@ class EnergyManagerEngine:
             self._tried_at = dt_util.utcnow()
 
         if mode in ("charge", "discharge"):
-            power_w = int(max(1, min(power_w or 100, 10000)))
+            power_w = int(max(1, min(power_w or 100, 10000 * self._units)))
 
         if self.dry_run:
             self._record_dry_run_mode(mode, power_w, immediate=immediate)
@@ -973,7 +991,7 @@ class EnergyManagerEngine:
         if immediate:
             self._tried_at = dt_util.utcnow()
 
-        target_w = int(max(1, min(target_w, 10000)))
+        target_w = int(max(1, min(target_w, 10000 * self._units)))
         threshold = self._get_param("power_change_threshold")
 
         # Check if power actually changed enough
@@ -1005,12 +1023,8 @@ class EnergyManagerEngine:
         # HyxiBatteryProtectionController.begin_send() for why completion
         # order isn't a safe stand-in for issue order.
         seq = protection.begin_send() if protection else None
-        client: HyxiApiClient = self._coordinator.client
         try:
-            if direction == "charge":
-                response = await client.set_mode_charge(self._sn, target_w)
-            else:
-                response = await client.set_mode_discharge(self._sn, target_w)
+            response = await self._send_mode_control(direction, target_w) or {}
 
             self._written_at = dt_util.utcnow()
             self._regulating = immediate
@@ -1230,18 +1244,41 @@ class EnergyManagerEngine:
         return 0.0
 
     def _delivered_power(self, settled_at: datetime | None) -> float:
-        """_commanded_power, lowered to the measured battery power when a
-        reading taken after the command settled shows the battery delivering
-        less."""
+        """_commanded_power, or what the battery shows it delivers when a
+        reading taken after the command settled falls short of it.
+
+        Units in parallel are read through one of them, which says nothing
+        about the others, so their command stands; see _raise_had_no_effect.
+        """
         commanded = self._commanded_power()
-        read_at = self._get_coordinator_metric("_battery_read_at")
-        if not commanded or not settled_at or read_at < settled_at.timestamp():
+        if self._units > 1 or not commanded or not settled_at:
+            return commanded
+        if self._get_coordinator_metric("_battery_read_at") < settled_at.timestamp():
             return commanded
         # Only the size is used: the register's sign isn't documented.
         measured = abs(self._get_coordinator_metric("batP", abs(commanded)))
         if measured + max(200.0, abs(commanded) * 0.2) >= abs(commanded):
             return commanded
         return measured if commanded > 0 else -measured
+
+    def _raise_had_no_effect(self, p1: float) -> bool:
+        """Whether the meter reads much as it did before the last raise.
+
+        With units in parallel this is what stops the command climbing while
+        none of them can deliver more. Any one of them answering a raise moves
+        the meter by its share of it, so less than half a share is taken to be
+        the household load changing.
+
+        This only holds for a while: a unit may have been slow to answer, or
+        the load may have risen by what it added, so the raise is tried again.
+        """
+        if self._units == 1 or self._last_raise is None:
+            return False
+        before, added, raised_at = self._last_raise
+        if dt_util.utcnow() >= raised_at + RAISE_RETRY:
+            return False
+        floor = self._get_param("regulation_deadband")
+        return abs(p1 - before) <= max(floor, added / 2) / self._units
 
     def _direction_allowed(
         self, direction: str, soc: float, allow_discharge: bool
@@ -1268,7 +1305,9 @@ class EnergyManagerEngine:
     def _max_power(self, direction: str) -> float:
         """The lower of the EM's power limit and the battery's own."""
         limit = self._get_param(f"max_{direction}_power")
-        own = self._get_coordinator_metric(MAX_POWER_METRICS[direction], 0)
+        own = (
+            self._get_coordinator_metric(MAX_POWER_METRICS[direction], 0) * self._units
+        )
         return min(limit, own) if own > 0 else limit
 
     def _grid_setpoint(self, current: float) -> float:
@@ -1353,7 +1392,18 @@ class EnergyManagerEngine:
         if power <= self._get_param("regulation_deadband"):
             await self._regulate_idle("grid_regulation_idle")
             return
+        if (
+            direction == held
+            and power > abs(commanded)
+            and self._raise_had_no_effect(p1)
+        ):
+            self._set_decision(f"grid_regulation_{direction}")
+            return
         await self._command_power(direction, power)
+        after = self._commanded_power()
+        if after != commanded:
+            added = abs(after) - abs(commanded)
+            self._last_raise = (p1, added, dt_util.utcnow()) if added > 0 else None
 
     async def _regulate_without_meter(self) -> None:
         """Hold the battery while the meter has no recent reading."""

@@ -13,10 +13,14 @@ from hyxi_cloud_api import HyxiApiClient
 from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.hyxi_cloud.const import (
+    CONF_EM_BATTERY_CAPACITY,
+    CONF_EM_BATTERY_OVERRIDE,
     CONF_EM_DRY_RUN,
     CONF_EM_ENABLED,
     CONF_EM_INVERTER_SN,
     CONF_EM_P1_ENTITY,
+    CONF_MODBUS_FAMILY,
+    CONF_PARALLEL_UNITS,
     CONF_TRANSPORT,
     DOMAIN,
     TRANSPORT_MODBUS,
@@ -57,10 +61,12 @@ class Rig:
         self.load = 0.0
         self.battery = 0.0  # positive discharging
         self.limit = None  # the most the battery really delivers
+        self.read_limit = None  # the same, for only the unit that is read
+        self.units = 1  # all following a command sent to the one
         self.writes: list[tuple[str, int]] = []
         entry = MockConfigEntry(
             domain=DOMAIN,
-            data={CONF_TRANSPORT: TRANSPORT_MODBUS},
+            data={CONF_TRANSPORT: TRANSPORT_MODBUS, CONF_MODBUS_FAMILY: "halo"},
             options={
                 CONF_EM_ENABLED: True,
                 CONF_EM_INVERTER_SN: "SN123",
@@ -104,7 +110,10 @@ class Rig:
         self.writes.append((mode, watts))
         sign = {"charge": -1, "discharge": 1}.get(mode, 0)
         power = watts if self.limit is None else min(watts, self.limit)
-        self.battery = sign * power
+        read = power if self.read_limit is None else min(power, self.read_limit)
+        self.battery = sign * (read + power * (self.units - 1))
+        if self.units > 1:
+            self.metrics["batP"] = read
         return {}
 
     def set(self, domain: str, key: str, value: str) -> None:
@@ -638,3 +647,120 @@ async def test_a_sleep_while_a_command_waits_does_not_unguard_it(rig: Rig, adjus
     rig.freezer.tick(timedelta(hours=1))
     await rig.engine._async_step()
     assert rig.writes[-1] == ("idle", 0)
+
+
+def _parallel(rig: Rig, units: int) -> None:
+    """Put `units` in parallel: they all follow a command sent to the one."""
+    rig.hass.config_entries.async_update_entry(
+        rig.coordinator.entry,
+        options={**rig.coordinator.entry.options, CONF_PARALLEL_UNITS: units},
+    )
+    rig.units = units
+
+
+async def test_parallel_units_share_the_power_and_settle(rig: Rig):
+    """Two units cover the load between them, each commanded half, and the
+    one unit's measured power counts for both."""
+    _parallel(rig, 2)
+    rig.load = 2050
+    await rig.step()
+    assert rig.writes == [("discharge", 1000)]
+    rig.metrics["batP"] = 1000
+    await rig.step()
+    await rig.step()
+    assert rig.writes == [("discharge", 1000)]
+
+    rig.load = 2450
+    await rig.step()
+    assert rig.writes[-1] == ("discharge", 1200)
+
+
+async def test_parallel_units_charge_half_each(rig: Rig):
+    """A surplus is split between the units too."""
+    _parallel(rig, 2)
+    rig.load = -950
+    await rig.step()
+    assert rig.writes == [("charge", 475)]  # 950 W between them
+
+
+async def test_parallel_units_scale_the_limits_and_capacity(rig: Rig):
+    """The battery's own limit and capacity are those of one unit, and the
+    Energy Manager's limit covers them all."""
+    _parallel(rig, 2)
+    rig.metrics.update({"maxDischargePower": 2500, "batCap": 6.0})
+    rig.set("number", "em_max_discharge_power", "10000")
+    rig.load = 9000
+    await rig.step()
+    assert rig.writes == [("discharge", 2500)]
+    assert rig.engine._get_battery_capacity() == 12000.0
+
+
+async def test_a_capacity_override_is_the_total(rig: Rig):
+    """An entered capacity isn't multiplied by the units."""
+    _parallel(rig, 2)
+    rig.hass.config_entries.async_update_entry(
+        rig.coordinator.entry,
+        options={
+            **rig.coordinator.entry.options,
+            CONF_EM_BATTERY_OVERRIDE: True,
+            CONF_EM_BATTERY_CAPACITY: 12000,
+        },
+    )
+    assert rig.engine._get_battery_capacity() == 12000.0
+
+
+async def test_the_other_unit_makes_up_for_one_that_delivers_less(rig: Rig):
+    """The command keeps rising while the meter answers, until the load is
+    covered."""
+    _parallel(rig, 2)
+    rig.load = 2500
+    rig.read_limit = 300
+    for _ in range(12):
+        await rig.step()
+
+    assert abs(rig.load - rig.battery - 50) <= 50
+    assert rig.writes[-1][1] == pytest.approx(2150, abs=50)
+
+
+async def test_units_that_can_deliver_no_more_are_not_asked_for_ever_more(rig: Rig):
+    """A raise that leaves the meter as it was is not followed by another, and
+    the command comes back once they deliver again."""
+    _parallel(rig, 2)
+    rig.load = 1500
+    rig.limit = 300
+    for _ in range(12):
+        await rig.step()
+    assert [watts for _, watts in rig.writes] == [725, 1150]
+
+    rig.limit = None
+    rig.battery = 2300.0
+    await rig.step()
+    await rig.step()
+    assert rig.writes[-1] == ("discharge", 725)
+
+
+async def test_a_jittering_load_does_not_release_the_command(rig: Rig):
+    """Movements far smaller than a unit's share of the raise are the
+    household, not the units answering."""
+    _parallel(rig, 2)
+    rig.limit = 300
+    for load in (1500, 1500, 1580, 1440, 1560, 1470):
+        rig.load = load
+        await rig.step()
+
+    assert [watts for _, watts in rig.writes] == [725, 1150]
+
+
+async def test_a_raise_that_had_no_effect_is_tried_again_later(rig: Rig):
+    """A unit that was slow to answer isn't left short for good."""
+    _parallel(rig, 2)
+    rig.load = 1500
+    rig.limit = 300
+    for _ in range(4):
+        await rig.step()
+    assert [watts for _, watts in rig.writes] == [725, 1150]
+
+    await rig.step(seconds=300)
+
+    assert len(rig.writes) == 3
+    assert rig.writes[-1][1] > 1150

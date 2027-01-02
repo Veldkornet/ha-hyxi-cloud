@@ -122,10 +122,12 @@
           "enable_energy_manager": "Energie-Manager Standalone aktivieren (Beta)",
           "enable_realtime_push": "Echtzeit-Webhook-Push aktivieren",
           "realtime_push_rate": "Push-Aktualisierungsfrequenz (Millisekunden, Bereich: 5000-3600000)",
-          "realtime_push_url": "Benutzerdefinierte Callback-URL (optional, dynamischer Standard)"
+          "realtime_push_url": "Benutzerdefinierte Callback-URL (optional, dynamischer Standard)",
+          "parallel_units": "Parallel geschaltete Geräte"
         },
         "data_description": {
-          "enable_battery_control": "Aktivieren Sie dies mit Vorsicht, wenn Ihr Wechselrichter bereits von Ihrem Energieversorger verwaltet wird oder an einem Virtual-Power-Plant-Programm (VPP) teilnimmt. Das Senden von Befehlen, während Ihr Versorger die Kontrolle hat, kann mit dessen Dispatch-Zeitplan in Konflikt geraten."
+          "enable_battery_control": "Aktivieren Sie dies mit Vorsicht, wenn Ihr Wechselrichter bereits von Ihrem Energieversorger verwaltet wird oder an einem Virtual-Power-Plant-Programm (VPP) teilnimmt. Das Senden von Befehlen, während Ihr Versorger die Kontrolle hat, kann mit dessen Dispatch-Zeitplan in Konflikt geraten.",
+          "parallel_units": "HALO-Türme, die in der HYXi-App im Parallelbetrieb sind, folgen alle einem Befehl, der an einen von ihnen gesendet wird. Geben Sie ihre Anzahl ein: Die eingestellte Lade- und Entladeleistung gilt dann für alle zusammen und wird auf sie aufgeteilt. Das gilt für die Leistungsregler, set_battery_mode, den Batterieschutz und den Energiemanager, einschließlich seiner maximalen Leistungen und einer überschriebenen Batteriekapazität. Lassen Sie es sonst bei 1."
         }
       },
       "energy_manager": {
