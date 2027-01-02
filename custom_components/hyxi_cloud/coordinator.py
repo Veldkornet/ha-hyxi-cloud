@@ -6,7 +6,7 @@ from collections.abc import Awaitable, Callable
 from datetime import datetime, timedelta
 from typing import Any, TypedDict
 
-from aiohttp import ClientError
+from aiohttp import ClientConnectionError, ClientError
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryAuthFailed
@@ -14,6 +14,14 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as dt_util
+
+# Home Assistant logs this at info level rather than error. Versions without
+# it get the plain failure.
+try:
+    from homeassistant.helpers.update_coordinator import UpdateFailedUnreachable
+except ImportError:  # pragma: no cover
+    UpdateFailedUnreachable = UpdateFailed  # type: ignore[misc,assignment]
+
 from hyxi_cloud_api import (
     DiscoveryResult,
     HyxiApiClient,
@@ -36,6 +44,18 @@ from .const import (
 )
 
 _LOGGER = logging.getLogger(__name__)
+
+
+def _cloud_failure(message: str, err: BaseException | None) -> UpdateFailed:
+    """The failure for a cloud request that raised err: unreachable when
+    nothing answered, rather than the cloud answering with an error."""
+    unreachable = (ClientConnectionError, TimeoutError)
+    # A token request wraps what stopped it.
+    if isinstance(err, unreachable) or isinstance(
+        getattr(err, "__cause__", None), unreachable
+    ):
+        return UpdateFailedUnreachable(message)
+    return UpdateFailed(message)
 
 
 class HyxiMetadata(TypedDict):
@@ -205,6 +225,9 @@ class HyxiDataUpdateCoordinator(DataUpdateCoordinator):
             "api_status": "Starting",
             "cache_active": False,
         }
+        # How the outage warned about is being handled, None while the cloud
+        # answers: each is warned about once, not on every poll.
+        self._outage: str | None = None
 
         # Real-time Webhook Push state tracking
         self.push_enabled: bool = False
@@ -307,6 +330,9 @@ class HyxiDataUpdateCoordinator(DataUpdateCoordinator):
                     "HYXI Cloud returned success but telemetry metrics are empty. "
                     "Sensors may show stale values until next successful poll."
                 )
+            elif self._outage:
+                _LOGGER.info("HYXI Cloud is answering again; live data is back")
+                self._outage = None
 
             self.hyxi_metadata["last_attempts"] = attempts
             self.hyxi_metadata["last_success"] = dt_util.utcnow()
@@ -338,6 +364,7 @@ class HyxiDataUpdateCoordinator(DataUpdateCoordinator):
         """Poll the discovered devices, retrying a transient failure, and
         return them with the number of attempts it took. Raises UpdateFailed
         once every attempt has failed."""
+        last_error: Exception | None = None
         for attempt in range(1, POLL_ATTEMPTS + 1):
             if attempt > 1:
                 await asyncio.sleep((attempt - 1) * POLL_RETRY_DELAY)
@@ -346,13 +373,16 @@ class HyxiDataUpdateCoordinator(DataUpdateCoordinator):
                     self.client, self.client.poll_devices
                 )
             except (ClientError, TimeoutError) as err:
+                last_error = err
                 _LOGGER.debug(
                     "HYXI poll attempt %d/%d failed: %s", attempt, POLL_ATTEMPTS, err
                 )
             else:
                 return devices, attempt
         self.hyxi_metadata["last_attempts"] = POLL_ATTEMPTS
-        raise UpdateFailed("HYXI Cloud unreachable. Check internet or API status.")
+        raise _cloud_failure(
+            "HYXI Cloud unreachable. Check internet or API status.", last_error
+        )
 
     async def _try_stale_cache_fallback(self, err: Exception) -> dict | None:
         """On a fetch failure, try to fall back to cached devices from storage.
@@ -368,7 +398,8 @@ class HyxiDataUpdateCoordinator(DataUpdateCoordinator):
                 self.hyxi_metadata["last_error"] = str(err)
                 self.hyxi_metadata["api_status"] = "Offline"
                 self.hyxi_metadata["cache_active"] = True
-                _LOGGER.warning(
+                self._log_outage(
+                    "cached",
                     "HYXI Cloud API fetch failed. Falling back to %d cached devices from storage.",
                     len(cached_devices),
                 )
@@ -376,7 +407,8 @@ class HyxiDataUpdateCoordinator(DataUpdateCoordinator):
                 await self._async_sync_device_metadata(cached_devices)
                 return cached_devices
             if cached_devices and _is_cache_expired(raw):
-                _LOGGER.warning(
+                self._log_outage(
+                    "expired",
                     "HYXI Cloud API fetch failed and cache is expired (>%d days old). "
                     "Not loading stale cache.",
                     CACHE_MAX_AGE.days,
@@ -384,6 +416,13 @@ class HyxiDataUpdateCoordinator(DataUpdateCoordinator):
         except Exception:  # pylint: disable=broad-except
             _LOGGER.warning("Cache fallback recovery failed")
         return None
+
+    def _log_outage(self, kind: str, message: str, *args: Any) -> None:
+        """Warn when an outage starts or changes how it is handled, and log
+        at debug level while it goes on."""
+        log = _LOGGER.debug if self._outage == kind else _LOGGER.warning
+        log(message, *args)
+        self._outage = kind
 
     def _merge_metrics(self, devices: dict) -> None:
         """Merge pulled metrics with existing cached metrics to preserve push-only keys."""
@@ -507,7 +546,7 @@ class HyxiDiscoveryCoordinator(DataUpdateCoordinator[DiscoveryResult]):
                 ),
             )
         except (ClientError, TimeoutError) as err:
-            raise UpdateFailed(f"HYXI device discovery failed: {err}") from err
+            raise _cloud_failure(f"HYXI device discovery failed: {err}", err) from err
         if not result.complete and not result.devices:
             raise UpdateFailed("HYXI device discovery could not list any devices")
         return result

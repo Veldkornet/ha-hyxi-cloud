@@ -64,21 +64,37 @@ from .registers import (
 
 _LOGGER = logging.getLogger(__name__)
 
-# Failures that say nothing about the device: the link dropped (including a
-# bare OSError from the socket), the gateway timed out or was busy, or the
-# frames were garbled. Reading identity again on
-# the next poll can succeed, so these propagate. Any other failure (the device
-# refusing the block, or its contents not decoding) is permanent, and the
-# device's serial falls back to a per-unit key.
-IDENTITY_TRANSIENT = (
+# Failures where nothing at the other end answered: the link dropped
+# (including a bare OSError from the socket) or the gateway timed out.
+LINK_ERRORS = (
     OSError,
     ModbusConnectionError,
     ModbusTimeoutError,
-    ModbusProtocolError,
-    ServerDeviceBusyError,
     GatewayTargetError,
     GatewayPathUnavailableError,
 )
+
+# Failures that say nothing about the device: a link error, a busy gateway or
+# garbled frames. Reading identity again on the next poll can succeed, so
+# these propagate. Any other failure (the device refusing the block, or its
+# contents not decoding) is permanent, and the device's serial falls back to a
+# per-unit key.
+IDENTITY_TRANSIENT = (*LINK_ERRORS, ModbusProtocolError, ServerDeviceBusyError)
+
+
+class UnreachableError(HyxiApiClient.ControlError):
+    """A poll read nothing because the device couldn't be reached."""
+
+
+# What a poll raises when the device couldn't be reached.
+UNREACHABLE_ERRORS = (UnreachableError, *LINK_ERRORS)
+
+
+def _nothing_read(errors: list[Exception]) -> Exception:
+    """The error for a poll whose every block failed with these errors."""
+    unreachable = all(isinstance(err, LINK_ERRORS) for err in errors)
+    error_class = UnreachableError if unreachable else HyxiApiClient.ControlError
+    return error_class("No Modbus register block could be read from the device")
 
 
 @runtime_checkable
@@ -442,7 +458,7 @@ class HyxiModbusClient:
         await self.async_read_identity()
         await self.async_read_settings()
 
-        failed: list[str] = []
+        failed: dict[str, Exception] = {}
         started = time.monotonic()
         for component_type in TELEMETRY_COMPONENTS:
             component = self._components[component_type]
@@ -450,7 +466,7 @@ class HyxiModbusClient:
             try:
                 await component.async_update()
             except Exception as err:  # pylint: disable=broad-exception-caught
-                failed.append(component_type.__name__)
+                failed[component_type.__name__] = err
                 _LOGGER.debug(
                     "Modbus block %s failed after %.0fms: %s (%s)",
                     component_type.__name__,
@@ -476,9 +492,7 @@ class HyxiModbusClient:
         )
 
         if len(failed) == len(TELEMETRY_COMPONENTS):
-            raise self.ControlError(
-                "No Modbus register block could be read from the device"
-            )
+            raise _nothing_read(list(failed.values()))
         if failed:
             _LOGGER.warning(
                 "Modbus poll incomplete, these blocks did not answer: %s",

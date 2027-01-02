@@ -32,6 +32,7 @@ from .client import (
     _enabled_when,
     _hex_identifier,
     _mask,
+    _nothing_read,
     _read_settings_if_stale,
 )
 from .registers_hybrid import (
@@ -201,7 +202,7 @@ class HyxiHybridModbusClient:
         await self.async_read_identity()
         await self.async_read_settings()
 
-        failed: list[str] = []
+        failed: dict[str, Exception] = {}
         started = time.monotonic()
         for component_type in TELEMETRY_COMPONENTS:
             component = self._components[component_type]
@@ -209,7 +210,7 @@ class HyxiHybridModbusClient:
             try:
                 await component.async_update()
             except Exception as err:  # pylint: disable=broad-exception-caught
-                failed.append(component_type.__name__)
+                failed[component_type.__name__] = err
                 _LOGGER.debug(
                     "Modbus block %s failed after %.0fms: %s (%s)",
                     component_type.__name__,
@@ -233,9 +234,7 @@ class HyxiHybridModbusClient:
         )
 
         if len(failed) == len(TELEMETRY_COMPONENTS):
-            raise self.ControlError(
-                "No Modbus register block could be read from the device"
-            )
+            raise _nothing_read(list(failed.values()))
         if failed:
             _LOGGER.warning(
                 "Modbus poll incomplete, these blocks did not answer: %s",
