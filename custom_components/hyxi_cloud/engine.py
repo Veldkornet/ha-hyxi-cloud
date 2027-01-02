@@ -92,6 +92,9 @@ SLEEP_AFTER_IDLE_SECONDS = 600
 STALE_POLLS = 4
 STALE_MIN_AGE = timedelta(minutes=2)
 
+# How long a raise that didn't move the meter stops the next one.
+RAISE_RETRY = timedelta(minutes=5)
+
 # Longest one decision may take, leaving the rest of its run's time limit for
 # the self_consume fallback; a control write still pending by then is
 # abandoned.
@@ -233,6 +236,9 @@ class EnergyManagerEngine:
         self._written_at: datetime | None = None
         self._tried_at: datetime | None = None
         self._regulating: bool = False
+        # Regulation's last raise of its command: the grid power before it,
+        # the watts added, and when.
+        self._last_raise: tuple[float, float, datetime] | None = None
         self._unsub_shutdown: CALLBACK_TYPE | None = None
 
         # PV curtailment state (peak shaving stop/hold cycling)
@@ -1238,22 +1244,41 @@ class EnergyManagerEngine:
         return 0.0
 
     def _delivered_power(self, settled_at: datetime | None) -> float:
-        """_commanded_power, lowered when a battery reading taken after the
-        command settled shows this unit delivering less than its share.
+        """_commanded_power, or what the battery shows it delivers when a
+        reading taken after the command settled falls short of it.
 
-        Only this unit's shortfall is taken off: units in parallel are read
-        through this one, and the others may still deliver their share."""
+        Units in parallel are read through one of them, which says nothing
+        about the others, so their command stands; see _raise_had_no_effect.
+        """
         commanded = self._commanded_power()
-        read_at = self._get_coordinator_metric("_battery_read_at")
-        if not commanded or not settled_at or read_at < settled_at.timestamp():
+        if self._units > 1 or not commanded or not settled_at:
             return commanded
-        share = abs(commanded) / self._units
+        if self._get_coordinator_metric("_battery_read_at") < settled_at.timestamp():
+            return commanded
         # Only the size is used: the register's sign isn't documented.
-        measured = abs(self._get_coordinator_metric("batP", share))
-        if measured + max(200.0, share * 0.2) >= share:
+        measured = abs(self._get_coordinator_metric("batP", abs(commanded)))
+        if measured + max(200.0, abs(commanded) * 0.2) >= abs(commanded):
             return commanded
-        delivered = abs(commanded) - (share - measured)
-        return delivered if commanded > 0 else -delivered
+        return measured if commanded > 0 else -measured
+
+    def _raise_had_no_effect(self, p1: float) -> bool:
+        """Whether the meter reads much as it did before the last raise.
+
+        With units in parallel this is what stops the command climbing while
+        none of them can deliver more. Any one of them answering a raise moves
+        the meter by its share of it, so less than half a share is taken to be
+        the household load changing.
+
+        This only holds for a while: a unit may have been slow to answer, or
+        the load may have risen by what it added, so the raise is tried again.
+        """
+        if self._units == 1 or self._last_raise is None:
+            return False
+        before, added, raised_at = self._last_raise
+        if dt_util.utcnow() >= raised_at + RAISE_RETRY:
+            return False
+        floor = self._get_param("regulation_deadband")
+        return abs(p1 - before) <= max(floor, added / 2) / self._units
 
     def _direction_allowed(
         self, direction: str, soc: float, allow_discharge: bool
@@ -1367,7 +1392,18 @@ class EnergyManagerEngine:
         if power <= self._get_param("regulation_deadband"):
             await self._regulate_idle("grid_regulation_idle")
             return
+        if (
+            direction == held
+            and power > abs(commanded)
+            and self._raise_had_no_effect(p1)
+        ):
+            self._set_decision(f"grid_regulation_{direction}")
+            return
         await self._command_power(direction, power)
+        after = self._commanded_power()
+        if after != commanded:
+            added = abs(after) - abs(commanded)
+            self._last_raise = (p1, added, dt_util.utcnow()) if added > 0 else None
 
     async def _regulate_without_meter(self) -> None:
         """Hold the battery while the meter has no recent reading."""

@@ -61,6 +61,7 @@ class Rig:
         self.load = 0.0
         self.battery = 0.0  # positive discharging
         self.limit = None  # the most the battery really delivers
+        self.read_limit = None  # the same, for only the unit that is read
         self.units = 1  # all following a command sent to the one
         self.writes: list[tuple[str, int]] = []
         entry = MockConfigEntry(
@@ -109,7 +110,10 @@ class Rig:
         self.writes.append((mode, watts))
         sign = {"charge": -1, "discharge": 1}.get(mode, 0)
         power = watts if self.limit is None else min(watts, self.limit)
-        self.battery = sign * power * self.units
+        read = power if self.read_limit is None else min(power, self.read_limit)
+        self.battery = sign * (read + power * (self.units - 1))
+        if self.units > 1:
+            self.metrics["batP"] = read
         return {}
 
     def set(self, domain: str, key: str, value: str) -> None:
@@ -705,14 +709,58 @@ async def test_a_capacity_override_is_the_total(rig: Rig):
     assert rig.engine._get_battery_capacity() == 12000.0
 
 
-async def test_one_unit_delivering_less_counts_only_its_own_shortfall(rig: Rig):
-    """The other unit is taken to deliver its share still, so the command
-    isn't lowered towards what this one delivers."""
+async def test_the_other_unit_makes_up_for_one_that_delivers_less(rig: Rig):
+    """The command keeps rising while the meter answers, until the load is
+    covered."""
     _parallel(rig, 2)
-    rig.load = 2050
+    rig.load = 2500
+    rig.read_limit = 300
+    for _ in range(12):
+        await rig.step()
+
+    assert abs(rig.load - rig.battery - 50) <= 50
+    assert rig.writes[-1][1] == pytest.approx(2150, abs=50)
+
+
+async def test_units_that_can_deliver_no_more_are_not_asked_for_ever_more(rig: Rig):
+    """A raise that leaves the meter as it was is not followed by another, and
+    the command comes back once they deliver again."""
+    _parallel(rig, 2)
+    rig.load = 1500
+    rig.limit = 300
+    for _ in range(12):
+        await rig.step()
+    assert [watts for _, watts in rig.writes] == [725, 1150]
+
+    rig.limit = None
+    rig.battery = 2300.0
     await rig.step()
-    assert rig.writes == [("discharge", 1000)]
-    rig.metrics["batP"] = 200
-    rig.battery = 1200.0  # 200 W from this unit, 1000 W from the other
     await rig.step()
-    assert rig.writes == [("discharge", 1000)]
+    assert rig.writes[-1] == ("discharge", 725)
+
+
+async def test_a_jittering_load_does_not_release_the_command(rig: Rig):
+    """Movements far smaller than a unit's share of the raise are the
+    household, not the units answering."""
+    _parallel(rig, 2)
+    rig.limit = 300
+    for load in (1500, 1500, 1580, 1440, 1560, 1470):
+        rig.load = load
+        await rig.step()
+
+    assert [watts for _, watts in rig.writes] == [725, 1150]
+
+
+async def test_a_raise_that_had_no_effect_is_tried_again_later(rig: Rig):
+    """A unit that was slow to answer isn't left short for good."""
+    _parallel(rig, 2)
+    rig.load = 1500
+    rig.limit = 300
+    for _ in range(4):
+        await rig.step()
+    assert [watts for _, watts in rig.writes] == [725, 1150]
+
+    await rig.step(seconds=300)
+
+    assert len(rig.writes) == 3
+    assert rig.writes[-1][1] > 1150
