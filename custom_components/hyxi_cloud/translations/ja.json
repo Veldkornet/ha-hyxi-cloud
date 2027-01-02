@@ -1025,6 +1025,10 @@
           "description": "エネルギーマネージャーがこのインバーターを管理している間でもコマンドを送信します。エネルギーマネージャーは次の判断で再び上書きします。"
         }
       }
+    },
+    "get_tou_schedule": {
+      "name": "時間帯スケジュールを取得",
+      "description": "ローカル Modbus で接続された HALO に保存されている時間帯（TOU）スケジュールを読み取ります。デバイスの設定は変更されません。"
     }
   },
   "exceptions": {
@@ -1039,6 +1043,12 @@
     },
     "no_cloud_entry": {
       "message": "No HYXI Cloud entry is loaded to cancel the subscription with."
+    },
+    "tou_needs_one_halo": {
+      "message": "ローカル Modbus で接続された HALO を 1 台選択してください。"
+    },
+    "tou_read_failed": {
+      "message": "スケジュールを読み取れませんでした: {error}"
     }
   },
   "issues": {

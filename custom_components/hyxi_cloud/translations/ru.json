@@ -1025,6 +1025,10 @@
           "description": "Отправляет команду, даже пока Энергоменеджер управляет этим инвертором. Энергоменеджер снова переопределит её при следующем решении."
         }
       }
+    },
+    "get_tou_schedule": {
+      "name": "Получить расписания",
+      "description": "Считывает расписания по времени суток (TOU), сохранённые на HALO, подключённом по локальному Modbus. На устройстве ничего не меняется."
     }
   },
   "exceptions": {
@@ -1039,6 +1043,12 @@
     },
     "no_cloud_entry": {
       "message": "No HYXI Cloud entry is loaded to cancel the subscription with."
+    },
+    "tou_needs_one_halo": {
+      "message": "Выберите один HALO, подключённый по локальному Modbus."
+    },
+    "tou_read_failed": {
+      "message": "Не удалось прочитать расписания: {error}"
     }
   },
   "issues": {

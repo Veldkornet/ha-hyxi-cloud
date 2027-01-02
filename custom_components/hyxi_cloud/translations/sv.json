@@ -1025,6 +1025,10 @@
           "description": "Skickar kommandot även medan Energihantering styr denna växelriktare. Energihantering åsidosätter det igen vid nästa beslut."
         }
       }
+    },
+    "get_tou_schedule": {
+      "name": "Hämta tidsscheman",
+      "description": "Läser tidsscheman (TOU) som sparats på en HALO ansluten via lokal Modbus. Inget ändras på enheten."
     }
   },
   "exceptions": {
@@ -1039,6 +1043,12 @@
     },
     "no_cloud_entry": {
       "message": "No HYXI Cloud entry is loaded to cancel the subscription with."
+    },
+    "tou_needs_one_halo": {
+      "message": "Välj en HALO som är ansluten via lokal Modbus."
+    },
+    "tou_read_failed": {
+      "message": "Det gick inte att läsa scheman: {error}"
     }
   },
   "issues": {

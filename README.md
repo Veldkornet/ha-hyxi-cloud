@@ -92,6 +92,8 @@ What appears depends on the device — battery mode buttons and power targets, i
 
 For automations, the `hyxi_cloud.set_battery_mode` action sends idle / charge / discharge / self-consume (with an optional power in watts) to a targeted inverter in one call. It needs Device Control enabled on a Local Modbus entry and is refused while the Energy Manager is driving that inverter, unless you pass `force: true`.
 
+On a HALO connected over local Modbus, the `hyxi_cloud.get_tou_schedule` action returns the time-of-use schedules stored on the battery. It only reads them, and does not need Device Control.
+
 The full reference — controlId maps, phase detection, the Energy Manager decision logic and every tunable — is in the wiki: **[Device Control][wiki-control]** and **[Energy Manager][wiki-em]**.
 
 ## 📟 Local Modbus (RS485)

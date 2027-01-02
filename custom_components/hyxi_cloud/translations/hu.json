@@ -1025,6 +1025,10 @@
           "description": "Elküldi a parancsot akkor is, amikor az Energiakezelő vezérli ezt az invertert. Az Energiakezelő a következő döntésénél ismét felülírja."
         }
       }
+    },
+    "get_tou_schedule": {
+      "name": "Időzítések lekérése",
+      "description": "Beolvassa a helyi Modbuson csatlakoztatott HALO-n tárolt időzítéseket (TOU). Az eszközön semmi sem változik."
     }
   },
   "exceptions": {
@@ -1039,6 +1043,12 @@
     },
     "no_cloud_entry": {
       "message": "No HYXI Cloud entry is loaded to cancel the subscription with."
+    },
+    "tou_needs_one_halo": {
+      "message": "Válasszon ki egy helyi Modbuson csatlakoztatott HALO-t."
+    },
+    "tou_read_failed": {
+      "message": "Az időzítéseket nem sikerült beolvasni: {error}"
     }
   },
   "issues": {

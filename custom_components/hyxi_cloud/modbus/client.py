@@ -46,6 +46,7 @@ from modbus_connection import (
 )
 from modbus_connection.model import Component
 
+from . import tou
 from .registers import (
     TELEMETRY_COMPONENTS,
     HaloBackup,
@@ -1015,6 +1016,11 @@ class HyxiModbusClient:
             await self._write_setting(
                 "mode", register_value, 4024, self.work_mode_setting
             )
+
+    async def read_tou_schedules(self) -> list[dict]:
+        """The time-of-use schedules stored on the device. Not polled: they
+        are only read when asked for."""
+        return await tou.read_schedules(self._unit)
 
     async def set_peak_shaving(self, device_sn: str, action: str) -> dict:
         """Limit or release export.

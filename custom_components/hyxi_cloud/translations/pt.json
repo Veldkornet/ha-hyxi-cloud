@@ -1025,6 +1025,10 @@
           "description": "Envia o comando mesmo enquanto o Gestor de Energia está a gerir este inversor. O Gestor de Energia irá substituí-lo novamente na sua próxima decisão."
         }
       }
+    },
+    "get_tou_schedule": {
+      "name": "Obter horários",
+      "description": "Lê os horários por período (TOU) guardados num HALO ligado por Modbus local. Nada é alterado no dispositivo."
     }
   },
   "exceptions": {
@@ -1039,6 +1043,12 @@
     },
     "no_cloud_entry": {
       "message": "No HYXI Cloud entry is loaded to cancel the subscription with."
+    },
+    "tou_needs_one_halo": {
+      "message": "Escolha um único HALO ligado por Modbus local."
+    },
+    "tou_read_failed": {
+      "message": "Não foi possível ler os horários: {error}"
     }
   },
   "issues": {

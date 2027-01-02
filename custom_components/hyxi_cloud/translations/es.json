@@ -1025,6 +1025,10 @@
           "description": "Envía el comando incluso mientras el Gestor de Energía controla este inversor. El Gestor de Energía lo volverá a anular en su siguiente decisión."
         }
       }
+    },
+    "get_tou_schedule": {
+      "name": "Obtener horarios por franjas",
+      "description": "Lee los horarios por franjas (TOU) guardados en un HALO conectado por Modbus local. No se cambia nada en el dispositivo."
     }
   },
   "exceptions": {
@@ -1039,6 +1043,12 @@
     },
     "no_cloud_entry": {
       "message": "No HYXI Cloud entry is loaded to cancel the subscription with."
+    },
+    "tou_needs_one_halo": {
+      "message": "Elige un único HALO conectado por Modbus local."
+    },
+    "tou_read_failed": {
+      "message": "No se pudieron leer los horarios: {error}"
     }
   },
   "issues": {

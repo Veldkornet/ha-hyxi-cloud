@@ -8,8 +8,8 @@ from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 
 from custom_components.hyxi_cloud.const import DOMAIN
 from custom_components.hyxi_cloud.services import (
-    _battery_mode_row,
-    _resolve_battery_mode_targets,
+    _inverter_row,
+    _resolve_inverter_targets,
     setup_services,
 )
 from custom_components.hyxi_cloud.subscriptions import SubscriptionError
@@ -370,7 +370,7 @@ async def test_set_battery_mode_resolves_an_entity_target(battery_mode_env):
     send.assert_awaited_once_with(hass, coordinator, "SN1", "idle", power=None)
 
 
-def test_resolve_battery_mode_targets_skips_unknown_and_foreign_devices(
+def test_resolve_inverter_targets_skips_unknown_and_foreign_devices(
     hass, mock_coordinator, loaded
 ):
     loaded |= {"entry_123": mock_coordinator}
@@ -393,7 +393,7 @@ def test_resolve_battery_mode_targets_skips_unknown_and_foreign_devices(
             return_value=MagicMock(),
         ),
     ):
-        rows = _resolve_battery_mode_targets(hass, {"a", "b", "c"}, set())
+        rows = _resolve_inverter_targets(hass, {"a", "b", "c"}, set())
     assert not rows
 
 
@@ -416,7 +416,7 @@ def test_a_composite_device_on_cloud_and_modbus_resolves_to_modbus(order):
     }
     device = _fake_device("SN1", "cloud", entry_ids=order)
 
-    row = _battery_mode_row(device, coordinators, composite=True)
+    row = _inverter_row(device, coordinators, composite=True)
 
     assert row[1] is coordinators["modbus"]
 
@@ -430,7 +430,7 @@ def test_a_regular_device_resolves_to_its_own_entry():
     }
     device = _fake_device("SN1", "cloud", entry_ids=("cloud", "modbus"))
 
-    row = _battery_mode_row(device, coordinators)
+    row = _inverter_row(device, coordinators)
 
     assert row[1] is coordinators["cloud"]
 

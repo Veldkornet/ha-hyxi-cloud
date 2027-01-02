@@ -1025,6 +1025,10 @@
           "description": "即使能源管理器正在管理此逆变器也发送命令。能源管理器将在下一次决策时再次覆盖它。"
         }
       }
+    },
+    "get_tou_schedule": {
+      "name": "获取分时计划",
+      "description": "读取通过本地 Modbus 连接的 HALO 上存储的分时（TOU）计划。不会更改设备上的任何内容。"
     }
   },
   "exceptions": {
@@ -1039,6 +1043,12 @@
     },
     "no_cloud_entry": {
       "message": "No HYXI Cloud entry is loaded to cancel the subscription with."
+    },
+    "tou_needs_one_halo": {
+      "message": "请选择一台通过本地 Modbus 连接的 HALO。"
+    },
+    "tou_read_failed": {
+      "message": "无法读取计划：{error}"
     }
   },
   "issues": {

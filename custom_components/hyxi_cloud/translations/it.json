@@ -1025,6 +1025,10 @@
           "description": "Invia il comando anche mentre il Gestore Energia sta gestendo questo inverter. Il Gestore Energia lo sovrascriverà di nuovo alla sua decisione successiva."
         }
       }
+    },
+    "get_tou_schedule": {
+      "name": "Leggi le fasce orarie",
+      "description": "Legge i programmi a fasce orarie (TOU) salvati su un HALO collegato via Modbus locale. Nulla viene modificato sul dispositivo."
     }
   },
   "exceptions": {
@@ -1039,6 +1043,12 @@
     },
     "no_cloud_entry": {
       "message": "No HYXI Cloud entry is loaded to cancel the subscription with."
+    },
+    "tou_needs_one_halo": {
+      "message": "Scegli un solo HALO collegato via Modbus locale."
+    },
+    "tou_read_failed": {
+      "message": "Impossibile leggere i programmi: {error}"
     }
   },
   "issues": {
