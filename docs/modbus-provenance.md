@@ -625,8 +625,9 @@ correcting a wrong guess short of removing and re-adding the integration.
 
 ## Still unverified
 
-Everything below is a vendor claim or an inference. Check against hardware
-and update this file with the result.
+Everything below is still open: a vendor claim, an inference, or a hardware
+report that settles only part of the question. Check against hardware and
+update this file with the result.
 
 | Question | Device | Why it matters |
 | :--- | :--- | :--- |
